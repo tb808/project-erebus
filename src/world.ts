@@ -1,9 +1,13 @@
 import * as T from 'three'
-import { landmark } from './landmarks.ts'
-import { planetMaterial } from './orbit.ts'
+import { landmark, fieldBeacon, stoneGate, crystals } from './landmarks.ts'
+import { expeditions, landLimit, nearbySite, type Site } from './expeditions.ts'
+import { planetMaterial, sunMaterial } from './orbit.ts'
+import { bazaar, stationHull } from './meridian.ts'
+import { planets, meridian, starRadius, arrival } from './system.ts'
 import { buildings, worlds, ships } from './data.ts'
 import { daylight, storm, type Game, type settings } from './state.ts'
-import { Parts, blue, red, gray, white, dark, orange, black, shuttle, pod, actor } from './models.ts'
+import { Parts, blue, red, gray, white, dark, orange, black, shuttle, actor, nameplate } from './models.ts'
+import { pod, outdoor } from './buildings.ts'
 import { terrain, skyDome, height, rng, clamp, lake } from './terrain.ts'
 export const V = T.Vector3
 export type Point = {
@@ -25,6 +29,7 @@ export type Enemy = Point & {
 type Block = { x: number; z: number; w: number; d: number; h: number; base: number }
 export function dispose(obj: T.Object3D) {
   obj.traverse((o) => {
+    if (o instanceof T.InstancedMesh) o.dispose()
     if (o instanceof T.Mesh || o instanceof T.Points || o instanceof T.LineSegments) {
       o.geometry.dispose()
       if (o.material.map) o.material.map.dispose()
@@ -38,11 +43,17 @@ export class World {
   points: Point[] = []
   enemies: Enemy[] = []
   blocks: Block[] = []
+  modules = new Map<number, T.Group>()
+  rotors: T.Object3D[] = []
+  terrainBlocks = new Map<number, Block[]>()
+  landscape?: ReturnType<typeof terrain>
   sun = new T.DirectionalLight(0xffe1b4, 2.55)
   hemi = new T.HemisphereLight(0xcceaff, 0xc5a187, 1.55)
   sky: ReturnType<typeof skyDome> | null = null
   rain?: T.Points
-  orb?: T.Mesh
+  globes: T.Mesh[] = []
+  stars?: T.Points
+  animateMarket?: (time: number) => void
   s: Game
   cfg: typeof settings
   constructor(s: Game, cfg: typeof settings) {
@@ -50,7 +61,7 @@ export class World {
     this.cfg = cfg
     this.scene.add(this.hemi, this.sun, this.sun.target)
     this.sun.position.set(36, 50, -34)
-    if (s.mode === 'space') this.space()
+    if (s.mode === 'space' || s.mode === 'station') this.space()
     else if (s.mode === 'cabin') this.cabin()
     else this.land()
   }
@@ -76,18 +87,40 @@ export class World {
   block = (x: number, z: number, w: number, d: number, h: number, base = this.ground(x, z)) => {
     this.blocks.push({ x, z, w: w * 0.5, d: d * 0.5, h, base })
   }
+  // Index the thousands of static rocks and trees separately from structures.
+  terrainBlock = (x: number, z: number, w: number, d: number, h: number) => {
+    const b = { x, z, w: w / 2, d: d / 2, h, base: this.ground(x, z) }
+    for (let i = Math.floor((x - b.w) / 32); i <= Math.floor((x + b.w) / 32); i++)
+      for (let j = Math.floor((z - b.d) / 32); j <= Math.floor((z + b.d) / 32); j++) {
+        const key = i * 100 + j
+        if (!this.terrainBlocks.has(key)) this.terrainBlocks.set(key, [])
+        this.terrainBlocks.get(key)!.push(b)
+      }
+  };
+  *obstacles(x: number, z: number, w: number, d = w) {
+    yield* this.blocks
+    if (Math.abs(x) > 2 * landLimit || Math.abs(z) > 2 * landLimit) return
+    for (let i = Math.floor((x - w) / 32); i <= Math.floor((x + w) / 32); i++)
+      for (let j = Math.floor((z - d) / 32); j <= Math.floor((z + d) / 32); j++) {
+        const cell = this.terrainBlocks.get(i * 100 + j)
+        if (cell) yield* cell
+      }
+  }
   solid(x: number, z: number, y: number, r = 0.34) {
-    return this.blocks.some(
-      (b) =>
+    for (const b of this.obstacles(x, z, r)) {
+      if (
         Math.abs(b.x - x) < b.w + r &&
         Math.abs(b.z - z) < b.d + r &&
         b.base + b.h > y + 0.38 &&
-        b.base < y + 1.7,
-    )
+        b.base < y + 1.7
+      )
+        return true
+    }
+    return false
   }
   floor(x: number, z: number, y: number) {
     let floor = this.ground(x, z)
-    for (const b of this.blocks)
+    for (const b of this.obstacles(x, z, 0.33))
       if (Math.abs(b.x - x) < b.w + 0.33 && Math.abs(b.z - z) < b.d + 0.33 && b.base + b.h <= y + 0.39)
         floor = Math.max(floor, b.base + b.h)
     return floor
@@ -95,7 +128,14 @@ export class World {
   clear(a: T.Vector3, b: T.Vector3) {
     const dx = b.x - a.x,
       dz = b.z - a.z
-    for (const r of this.blocks) {
+    if (this.s.mode === 'land') {
+      const steps = Math.ceil(Math.hypot(dx, dz) / 2)
+      for (let i = 1; i < steps; i++) {
+        const t = i / steps
+        if (this.ground(a.x + dx * t, a.z + dz * t) > a.y + (b.y - a.y) * t) return false
+      }
+    }
+    for (const r of this.obstacles((a.x + b.x) / 2, (a.z + b.z) / 2, Math.abs(dx) / 2, Math.abs(dz) / 2)) {
       if (Math.abs(r.x - a.x) > Math.abs(dx) + r.w || Math.abs(r.z - a.z) > Math.abs(dz) + r.d) continue
       const t = clamp(((r.x - a.x) * dx + (r.z - a.z) * dz) / (dx * dx + dz * dz || 1), 0, 1)
       const y = a.y + (b.y - a.y) * t
@@ -113,9 +153,11 @@ export class World {
     return (
       this.s.p === 0 &&
       this.s.mode === 'land' &&
-      Math.hypot(x, z) < 91 &&
+      Math.max(Math.abs(x), Math.abs(z)) <= landLimit - 4 &&
       lake(x, z) > 30 &&
-      !this.blocks.some((b) => Math.abs(x - b.x) < b.w + 2.95 && Math.abs(z - b.z) < b.d + 2.95) &&
+      !Array.from(this.obstacles(x, z, 3)).some(
+        (b) => Math.abs(x - b.x) < b.w + 2.95 && Math.abs(z - b.z) < b.d + 2.95,
+      ) &&
       !this.points.some(
         (p) =>
           Math.abs(p.pos.x - x) < (p.kind === 'base' ? 6 : 3.6) &&
@@ -129,7 +171,12 @@ export class World {
     )
   }
   room(x: number, z: number, id: number, turn = 0, index = -1) {
-    const obj = pod(id, id === 10 ? blue : orange)
+    this.landscape?.clearPad(x, z)
+    // Repeated outposts share geometry, materials and signage within this world.
+    if (!this.modules.has(id)) this.modules.set(id, pod(id, this.s.p))
+    const obj = this.modules.get(id)!.clone()
+    const rotor = obj.getObjectByName('rotor')
+    if (rotor) this.rotors.push(rotor)
     obj.rotation.y = (turn * Math.PI) / 2
     const h = this.ground(x, z)
     if (index >= 0) this.point('base' + index, buildings[id][0], x, z, obj, 'base', index)
@@ -137,23 +184,36 @@ export class World {
       obj.position.set(x, h, z)
       this.scene.add(obj)
     }
-    if ([1, 6, 7, 12].includes(id)) {
-      this.block(x, z, 2.7, 1.8, 2.4)
+    const rect = (a: number, b: number, w: number, d: number, height = 3.3) =>
+      turn % 2 ? this.block(x + b, z + a, d, w, height, h) : this.block(x + a, z + b, w, d, height, h)
+    this.block(x, z, 5.85, 5.85, 0.21, h)
+    if (outdoor(id)) {
+      if (id === 7) rect(0, 0, 1.75, 1.75, 10.7)
+      else rect(0, 0, 2.7, 1.8, id === 6 ? 7.3 : 3)
+      if (id === 1) {
+        const angle = (turn * Math.PI) / 2
+        this.block(
+          x + 1.9 * Math.sin(angle),
+          z + 1.9 * Math.cos(angle),
+          turn % 2 ? 1.3 : 5.64,
+          turn % 2 ? 5.64 : 1.3,
+          0.7,
+          h + 1.29,
+        )
+      }
       return
     }
-    const rect = (a: number, b: number, w: number, d: number) =>
-      turn % 2 ? this.block(x + b, z + a, d, w, 3.3, h) : this.block(x + a, z + b, w, d, 3.3, h)
     for (let i of [-1, 1]) {
       rect(i * 2.34, 0, 1.18, 5.7)
-      for (let j of [-1, 1]) rect(i * 1.84, j * 2.79, 1.84, 0.26)
+      const edge = id === 9 ? 1.61 : 0.9
+      for (let j of [-1, 1]) rect((i * (2.94 + edge)) / 2, j * 2.79, 2.94 - edge, 0.32)
     }
-    this.block(x, z, 5.85, 5.85, 0.21, h)
   }
-  enemy(id: string, type: string, x: number, z: number, hp: number, name: string) {
+  enemy(id: string, type: string, x: number, z: number, hp: number, name: string, y = this.ground(x, z)) {
     if (this.s.dead.includes(id)) return
-    const obj = type === 'fighter' ? shuttle(gray) : actor(type, type === 'beast' ? 0xcc5838 : red)
+    const obj = type === 'fighter' ? shuttle(3, 'flight') : actor(type, type === 'beast' ? 0xcc5838 : red)
     if (type === 'boss') obj.scale.setScalar(2.35)
-    const q = this.point(id, name, x, z, obj, type)
+    const q = this.point(id, name, x, z, obj, type, 0, y)
     this.enemies.push({
       ...q,
       hp,
@@ -176,11 +236,13 @@ export class World {
     Object.assign(this.sun.shadow.camera, { left: -33, right: 33, top: 33, bottom: -33, near: 0.2, far: 165 })
     this.sun.shadow.normalBias = 0.036
     this.sun.shadow.bias = -0.00023
-    terrain(this.scene, p, this.cfg.density, this.block)
-    const shipObj = shuttle([white, orange, gray, dark][ship])
+    this.landscape = terrain(this.scene, p, this.cfg.density, this.terrainBlock)
+    const shipObj = shuttle(ship)
     shipObj.position.set(-10, 0, 4)
     this.scene.add(shipObj)
     this.block(-10, 4, 7.2, 9.4, 3.4)
+    this.block(-10, -1.45, 2.43, ship === 1 ? 3.8 : 2.13, 2.3, 0)
+    if (ship === 2) for (const side of [-1, 1]) this.block(-10 + side * 4.1, 4.25, 1.76, 5.4, 2.19, 1)
     this.point('ship', ships[ship][0], -10, 10, new T.Group())
     this.room(0, -77, -1)
     const poi = landmark(p)
@@ -203,7 +265,7 @@ export class World {
     m.put(new T.OctahedronGeometry(0.65), w.accent, 0, 1.85, 0, 0, 0, 0, true)
     this.point('site', w.site, 0, -71, m.done())
     this.block(0, -71, 1.6, 1.6, 1)
-    const wreck = shuttle(gray)
+    const wreck = shuttle(0, 'wreck')
     wreck.rotation.z = 0.53
     wreck.rotation.y = 0.65
     wreck.position.set(-52, this.ground(-52, -32) - 1.36, -32)
@@ -212,6 +274,7 @@ export class World {
     this.point('wreck', 'Schiffswrack', -52, -27, new T.Group())
     if (!p) base.forEach((b, i) => this.room(b.x, b.z, b.id, b.turn, i))
     const ores = [0xade1fd, 0xff8541, 0x87ffe8, 0xbbec65]
+    const samples: T.Object3D[] = []
     for (let i = 0; i < 152; i++) {
       let [x, z] = [
         [-3, 10],
@@ -251,7 +314,9 @@ export class World {
         )
       }
       node.tube(ores[k], 0, 0.94, 0, 0.17, 0.63, 0, 0, 0.06, 6, true)
-      this.point(id, w.ore[k], x, z, node.done(), 'ore', k)
+      const sample = node.done()
+      if (i < 4) samples.push(sample)
+      this.point(id, w.ore[k], x, z, sample, 'ore', k)
     }
     for (let j = 0; j < 7; j++) {
       const x = j ? rand() * 115 - 57 : 13,
@@ -277,6 +342,7 @@ export class World {
         p === 2 ? 'Sumpfjäger' : 'Söldner',
       )
     if (p === 5) this.enemy('warden', 'boss', 0, -65, 560, 'Archivwächter')
+    this.wilderness(samples, wreck)
     const particles = new Float32Array(1100 * 3)
     for (let i = 0; i < particles.length; i++) particles[i] = rand() * 36 - 18
     const geo = new T.BufferGeometry()
@@ -292,8 +358,100 @@ export class World {
     )
     this.scene.add(this.rain)
   }
+  wilderness(samples: T.Object3D[], wreck: T.Group) {
+    const p = this.s.p,
+      w = worlds[p],
+      random = rng(8253 + p)
+    const beacon = fieldBeacon(w.accent)
+    const fauna = actor('animal', p === 2 ? blue : 0xccaa67)
+    const ore = (id: string, x: number, z: number, k: number) => {
+      this.point(p + 'vein' + id, w.ore[k], x, z, samples[k].clone(), 'ore', k)
+    }
+    expeditions[p].forEach((site, index) => {
+      if (!site) return
+      const { x, z, id, name, type } = site
+      this.point(id, name, x, z, beacon.clone(), 'survey', index)
+      this.block(x, z, 1.1, 1.1, 1.7)
+      this.outpost(site, wreck)
+      for (let i = 0; i < 4; i++) ore(site.sector + i, x + 10 + i * 2, z + 5 + Math.sin(i * 2) * 3, i)
+      if (type === 'Frachtwrack' || type === 'Bohrfeld')
+        this.enemy(id + 'guard', 'pirate', x - 9, z + 6, 85 + 13 * p, 'Plünderer')
+      else if (type === 'Steintor' || type === 'Aussenstation')
+        this.enemy(id + 'guard', 'drone', x + 7, z + 10, 70 + 15 * p, 'Wachdrohne')
+      else if (type === 'Kristallhain' && (p === 2 || p === 4))
+        this.enemy(id + 'guard', 'beast', x - 7, z + 9, 115, 'Revierjäger')
+      else this.point(id + 'animal', w.fauna, x - 10, z + 8, fauna.clone(), 'animal', index + 7)
+    })
+    // Small independent deposits between landmarks, with stable IDs for respawn.
+    for (let i = 0; i < 430; i++) {
+      const x = (random() * 2 - 1) * (landLimit - 6),
+        z = (random() * 2 - 1) * (landLimit - 6)
+      if (Math.max(Math.abs(x), Math.abs(z)) < 105) continue
+      const site = nearbySite(x, z, p)
+      if (site && Math.hypot(x - site.x, z - site.z) < 26) continue
+      for (let j = 0; j < 3; j++) {
+        const a = x + j * 2.3,
+          b = z + Math.sin(i + j * 2) * 2.6
+        if (!this.solid(a, b, this.ground(a, b), 1)) ore(String(i * 3 + j), a, b, (i + j) % 4)
+      }
+    }
+  }
+  outpost(site: Site, wreck: T.Group) {
+    const { x, z, type } = site,
+      p = this.s.p
+    const place = (obj: T.Group, dx: number, dz: number, width: number, depth: number, h: number, dy = 0) => {
+      obj.position.set(x + dx, this.ground(x + dx, z + dz) + dy, z + dz)
+      this.scene.add(obj)
+      this.block(x + dx, z + dz, width, depth, h)
+    }
+    switch (type) {
+      case 'Schutzhütte':
+        this.room(x, z - 6, 0)
+        this.room(x - 7, z - 6, 7)
+        break
+      case 'Frachtwrack':
+        place(wreck.clone(), 0, -9, 8, 8, 3, -1.3)
+        this.room(x - 10, z - 4, 2)
+        break
+      case 'Funkrelais':
+        place(landmark(0), 0, -8, 4, 4, 13)
+        this.room(x + 8, z - 6, 4)
+        break
+      case 'Bohrfeld':
+        place(landmark(1), 0, -9, 11, 4, 12)
+        this.room(x - 10, z, 6)
+        this.room(x + 10, z, 6)
+        break
+      case 'Solarpark':
+        for (const dx of [-8, 0, 8]) for (const dz of [-6, -13]) this.room(x + dx, z + dz, 1)
+        this.room(x - 11, z + 1, 7)
+        break
+      case 'Aussenstation':
+        place(landmark(p), 0, -10, 11, 6, 12)
+        this.room(x - 11, z - 4, 4)
+        this.room(x + 11, z - 4, 2)
+        break
+      case 'Steintor':
+        for (const dz of [-10, -3, 4]) {
+          const gate = stoneGate(worlds[p])
+          gate.position.set(x, this.ground(x, z), z + dz)
+          this.scene.add(gate)
+          for (const sign of [-1, 1]) this.block(x + sign * 5, z + dz, 3, 3, 12)
+        }
+        break
+      case 'Kristallhain':
+        for (let j = 0; j < 7; j++) {
+          const a = j * 0.77 - 2.31,
+            k = 0.75 + Math.cos(j * 2.8) * 0.34
+          const cluster = crystals(worlds[p])
+          cluster.scale.setScalar(k)
+          place(cluster, Math.sin(a) * 10, -Math.cos(a) * 10, 4 * k, 4 * k, 9 * k)
+        }
+    }
+  }
   cabin() {
     const m = new Parts()
+    const accent = [orange, 0xffbb32, 0x67b9c9, red][this.s.ship]
     for (let i of [-1, 1]) {
       m.box(gray, i * 2.44, 1.5, 0, 0.24, 3.5, 11)
       m.box(dark, 0, 1.5, i * 5.4, 5, 3.5, 0.23)
@@ -309,6 +467,28 @@ export class World {
     m.box(0x32648b, 0, 2, -5.2, 3.8, 1.67, 0.1)
     m.box(black, 0, 1, -4.57, 3.4, 0.9, 1.23, 0.28)
     for (let i = -2; i <= 2; i++) m.glow(blue, i * 0.59, 1.34, -3.97, 0.49, 0.22, 0.03)
+    for (const s of [-1, 1]) {
+      m.beam(gray, [s * 1.28, 2.87, -5.04], [s * 0.97, 1.28, -5.04], 0.068)
+      m.box(dark, s * 0.94, 1.64, -4.44, 1.02, 0.65, 0.16, -0.25)
+      m.glow(0x0d2e40, s * 0.94, 1.64, -4.32, 0.92, 0.55, 0.08)
+      for (let j = 0; j < 6; j++) {
+        const x = s * 0.94 + (j - 2.5) * 0.13
+        const h = 0.21 + Math.cos(j * 2 + s) * 0.11
+        m.glow(j === 4 ? accent : blue, x, 1.45 + h / 2, -4.27, 0.068, h, 0.024)
+        m.box(j % 3 ? gray : accent, x, 1.19, -3.88, 0.091, 0.067, 0.11)
+      }
+      m.box(accent, s * 2.226, 2.24, 0, 0.074, 0.077, 10.3)
+      for (const z of [-3.44, -1.36, 1.36, 3.44]) {
+        m.box(dark, s * 2.19, 1.5, z, 0.18, 2.96, 0.15)
+        m.beam(gray, [s * 2.13, 2.5, z], [s * 1.48, 3.09, z], 0.078)
+        m.glow(blue, s * 2.08, 0.4, z, 0.04, 0.32, 0.04)
+      }
+    }
+    m.box(dark, 0, 1.65, -4.46, 0.78, 0.79, 0.16)
+    m.ring(blue, 0, 1.66, -4.36, 0.29, 0.014, 0, true)
+    m.ring(gray, 0, 1.66, -4.36, 0.19, 0.012)
+    m.glow(blue, 0, 1.66, -4.34, 0.63, 0.014, 0.02)
+    m.glow(orange, 0.12, 1.82, -4.34, 0.041, 0.041, 0.021)
     m.box(white, 0, 1.25, 5.2, 2, 2.5, 0.12)
     m.glow(orange, 0, 2.37, 5.11, 1.8, 0.15, 0.04)
     m.box(orange, 1.73, 0.66, 0, 1.2, 1.32, 2, 0, 0, 0, 0.12)
@@ -332,56 +512,82 @@ export class World {
     m.box(dark, 0, 1.16, 5.07, 1.7, 2.19, 0.14)
     m.box(gray, 0, 1.14, 4.97, 1.38, 2.01, 0.12)
     m.glow(blue, 0, 1.45, 4.88, 0.77, 0.12, 0.08)
-    this.scene.add(m.done())
+    const cabin = m.done()
+    nameplate(cabin, ships[this.s.ship][0], accent, 2.24, 0.34, 2.84, -4.87, false)
+    this.scene.add(cabin)
     this.block(1.73, 0, 1.2, 2, 1.32)
     this.point('pilot', 'Cockpit', 0, -4, new T.Group())
     this.point('cargo', 'Frachtraum', 1.73, 0, new T.Group())
     this.point('exit', 'Ausstieg', 0, 5, new T.Group())
   }
   space() {
-    const w = worlds[this.s.p],
+    const indoor = this.s.mode === 'station',
       rand = rng(234)
     this.scene.background = new T.Color(0x020714)
     const stars = []
-    for (let i = 0; i < 11000; i++)
-      stars.push(...new V(rand() - 0.5, rand() - 0.5, rand() - 0.5).normalize().multiplyScalar(480).toArray())
+    for (let i = 0; i < 12500; i++) {
+      const v = new V().randomDirection().multiplyScalar(indoor ? 710 : 26800)
+      stars.push(v.x, v.y, v.z)
+    }
     const g = new T.BufferGeometry()
     g.setAttribute('position', new T.Float32BufferAttribute(stars, 3))
-    this.scene.add(new T.Points(g, new T.PointsMaterial({ size: 0.83, color: 0xd3edff })))
-    const globe = new T.Mesh(new T.SphereGeometry(128, 128, 80), planetMaterial(this.s.p))
-    this.orb = globe
-    this.point('planet', w.name, 0, -310, globe, 'planet', 0, -54)
-    this.sun.position.set(50, 45, -20)
-    this.hemi.intensity = 0.38
-    const rocks = new T.InstancedMesh(
-      new T.DodecahedronGeometry(1),
-      new T.MeshStandardMaterial({ color: w.stone }),
-      320,
-    )
-    for (let i = 0; i < 320; i++) {
-      const x = (rand() - 0.5) * 610,
-        y = (rand() - 0.5) * 235
-      rocks.setMatrixAt(
-        i,
-        new T.Matrix4()
-          .makeScale(rand() * 5, rand() * 5, rand() * 6)
-          .setPosition(x + Math.sign(x) * 42, y, rand() * 270 - 220),
-      )
+    this.stars = new T.Points(g, new T.PointsMaterial({ size: 1.3, sizeAttenuation: false, color: 0xd3edff }))
+    this.scene.add(this.stars)
+    const sky = new T.Group()
+    sky.add(new T.Mesh(new T.SphereGeometry(starRadius, 64, 32), sunMaterial()))
+    this.scene.add(sky)
+    if (indoor) {
+      sky.scale.setScalar(0.065)
+      sky.position.copy(meridian.center).multiplyScalar(-0.065)
+      this.animateMarket = bazaar(this)
     }
-    this.scene.add(rocks)
-    const m = new Parts()
-    for (let i of [-1, 1]) m.put(new T.TorusGeometry(15, 1.75, 8, 40), white, 0, 0, i * 4)
-    m.tube(gray, 0, 0, 0, 4, 24, Math.PI / 2)
-    m.glow(blue, 0, 0, 12, 5, 5, 1)
-    this.point('dock', 'Station Meridian', -85, -88, m.done(), 'dock', 0, 9)
-    this.enemy(this.s.p + 'space', 'fighter', 28, -76, 160, 'Abfangjäger')
+    for (const body of planets) {
+      const { id, index, name, center, radius } = body
+      const globe = new T.Mesh(new T.SphereGeometry(radius, 80, 56), planetMaterial(index, true))
+      this.globes.push(globe)
+      if (indoor) {
+        globe.position.copy(center)
+        sky.add(globe)
+        continue
+      }
+      this.point(id, name, center.x, center.z, globe, 'planet', index, center.y)
+      const spawn = arrival(body)
+      this.enemy(index + 'space', 'fighter', spawn.x, spawn.z - 70, 160, 'Abfangjäger', spawn.y)
+      const rocks = new T.InstancedMesh(
+        new T.DodecahedronGeometry(1),
+        new T.MeshStandardMaterial({ color: worlds[index].stone }),
+        240,
+      )
+      for (let i = 0; i < rocks.count; i++) {
+        const a = rand() * Math.PI * 2,
+          r = radius * (1.4 + rand() * 1.35)
+        rocks.setMatrixAt(
+          i,
+          new T.Matrix4()
+            .makeScale(2 + rand() * 9, 2 + rand() * 7, 3 + rand() * 11)
+            .setPosition(Math.sin(a) * r, (rand() - 0.5) * 200, Math.cos(a) * r),
+        )
+      }
+      rocks.position.copy(center)
+      rocks.rotation.z = (index - 2) * 0.18
+      this.scene.add(rocks)
+    }
+    if (indoor) return
+    this.sun.position.set(50, 65, 36)
+    this.hemi.intensity = 1.08
+    const { id, name, center } = meridian
+    this.point(id, name, center.x, center.z, stationHull(), 'dock', 0, center.y)
   }
   update(cam: T.Vector3, dt: number) {
     const s = this.s,
       p = s.p,
       t = s.clock
-    if (this.orb) this.orb.rotation.y += dt * 0.025
+    this.stars?.position.copy(cam)
+    for (const globe of this.globes) globe.rotation.y += dt * 0.015
+    this.animateMarket?.(t)
     if (!this.sky) return
+    this.landscape?.update(cam, this.cfg.range)
+    for (const rotor of this.rotors) rotor.rotation.z = t * 0.81
     const bad = storm(s),
       day = clamp(0.34 + daylight(s), 0.13, 1) * (bad ? 0.63 : 1),
       u = this.sky.material.uniforms
@@ -408,6 +614,7 @@ export class World {
       if (q.kind === 'ore')
         q.mesh.visible = !(s.taken[q.id] > t) && q.pos.distanceToSquared(cam) < this.cfg.range ** 2 * 0.15
       if (q.kind === 'animal') {
+        if (q.pos.distanceToSquared(cam) > 120 ** 2) continue
         const a = q.index + t * 0.35
         const d = q.pos.distanceTo(cam)
         q.mesh.rotation.y = d < 5 ? Math.atan2(q.pos.x - cam.x, q.pos.z - cam.z) : a

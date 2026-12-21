@@ -15,7 +15,7 @@ export const settings = {
 export function fresh() {
   return {
     v: 1,
-    mode: 'land' as 'land' | 'space' | 'cabin',
+    mode: 'land' as 'land' | 'space' | 'cabin' | 'station',
     x: 0,
     z: 18,
     y: 0,
@@ -77,7 +77,9 @@ export const limit = (s: Game) => 45 + (s.tech.includes(0) ? 40 : 0) + (s.rover 
 export const storage = (s: Game) => s.base.filter((b) => b.id === 2).length * 80
 export const maxHull = (s: Game) => ships[s.ship][3] + (s.up.includes(1) ? 70 : 0)
 export const maxShield = (s: Game) => 35 + (s.tech.includes(4) ? 60 : 0)
-export const mag = (s: Game) => Math.floor(weapons[s.gun][3] * (s.mods.includes(s.gun + 'm') ? 1.5 : 1))
+export const magazineSize = (id: number, mods: readonly string[]) =>
+  Math.floor(weapons[id][3] * (mods.includes(id + 'm') ? 1.5 : 1))
+export const mag = (s: Game) => magazineSize(s.gun, s.mods)
 export const ammo = (s: Game) => (s.gun >= 5 ? 'Zellen' : 'Munition')
 export function advance(s: Game) {
   if (s.step >= story.length - 1) return 0

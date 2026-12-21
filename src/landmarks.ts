@@ -1,6 +1,48 @@
 import { Parts, gray, white, black, dark, blue, orange, red } from './models.ts'
 import * as T from 'three'
 
+export function fieldBeacon(accent: number) {
+  const m = new Parts()
+  m.tube(dark, 0, 0.16, 0, 0.94, 0.4, 0, 0, 0.73, 8)
+  m.tube(white, 0, 0.84, 0, 0.53, 1.16, 0, 0, 0.43, 8)
+  m.tube(black, 0, 1.52, 0, 0.56, 0.31)
+  m.tube(accent, 0, 1.52, 0, 0.58, 0.1, 0, 0, 0.58, 12, true)
+  m.put(new T.OctahedronGeometry(0.38), accent, 0, 2.12, 0, 0, 0, 0, true)
+  for (const side of [-1, 1]) {
+    m.box(gray, side * 0.54, 1.2, 0, 0.16, 2.4, 0.2)
+    m.glow(blue, side * 0.54, 2.4, 0, 0.17, 0.32, 0.21)
+  }
+  return m.done()
+}
+
+type Palette = { stone: number; accent: number }
+export function stoneGate({ stone, accent }: Palette) {
+  const m = new Parts()
+  for (const side of [-1, 1]) {
+    for (let j = 0; j < 5; j++) {
+      m.box(stone, side * 5, 1.15 + j * 2.4, 0, 3.6 - j * 0.26, 2.35, 3.2, 0, j * 0.06)
+      m.glow(accent, side * 5, 1.15 + j * 2.4, 1.66, 0.15, 1.92, 0.14)
+    }
+  }
+  m.box(stone, 0, 12.8, 0, 14, 1.8, 3.6)
+  m.glow(accent, 0, 11.86, 0, 8.1, 0.14, 1.2)
+  m.put(new T.OctahedronGeometry(1.24), accent, 0, 9.8, 0, 0, 0, 0, true)
+  return m.done()
+}
+export function crystals({ stone, accent }: Palette) {
+  const m = new Parts()
+  for (let i = 0; i < 6; i++) {
+    const a = i * 2.4,
+      h = 12 - i * 1.6
+    const x = Math.cos(a) * i * 0.59,
+      z = Math.sin(a) * i * 0.59
+    m.tube(stone, x, h / 2, z, 1.3, h + 1, 0, 0, 0.85, 5)
+    m.tube(accent, x, h + 1.6, z, 0.86, 2.2, 0, 0, 0.01, 5, true)
+    m.tube(accent, x, h * 0.74, z, 1.02, 0.23, 0, 0, 1.02, 5, true)
+  }
+  return m.done()
+}
+
 export function landmark(p: number) {
   const m = new Parts()
   const b = m.box.bind(m),

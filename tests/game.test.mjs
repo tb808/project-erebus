@@ -1,11 +1,107 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { fresh, grid, pay, add, tickBase, advance, mag, unlock, limit, settings } from '../src/state.ts'
-import { buildings, worlds } from '../src/data.ts'
+import { buildings, worlds, ships, weapons } from '../src/data.ts'
+import { outdoor, pod } from '../src/buildings.ts'
+import { shuttle, weaponModel } from '../src/models.ts'
+import { KitMenu } from '../src/kit-menu.ts'
 import { World, dispose } from '../src/world.ts'
 import { validate } from '../src/save.ts'
 import { Engine } from '../src/engine.ts'
-import { PerspectiveCamera, Vector3 } from 'three'
+import { Box3, PerspectiveCamera, Vector3 } from 'three'
+
+test('Alle Waffen zeigen Visier, Magazin und Griff einzeln und kombiniert', () => {
+  for (const [id, [name]] of weapons.entries()) {
+    const vertices = (mods) => {
+      const model = weaponModel(id, mods)
+      const count = model.children.reduce((n, mesh) => n + mesh.geometry.attributes.position.count, 0)
+      const box = new Box3().setFromObject(model)
+      assert.ok([...box.min.toArray(), ...box.max.toArray()].every(Number.isFinite))
+      dispose(model)
+      return count
+    }
+    const base = vertices([])
+    const keys = ['s', 'm', 'g'].map((code) => id + code)
+    const parts = keys.map((key) => vertices([key]))
+    assert.ok(
+      parts.every((n) => n > base),
+      name,
+    )
+    assert.ok(vertices(keys) > Math.max(...parts), name)
+    assert.equal(vertices([id + 1 + 'g']), base)
+  }
+})
+
+test('Aufsätze lassen sich ohne Kauf, Waffenwechsel oder Änderung des Spielstands vergleichen', () => {
+  const s = fresh()
+  unlock(s, 2)
+  s.mods.push('0s')
+  const before = structuredClone(s)
+  const menu = new KitMenu()
+  const actions = new Map()
+  const button = (label, fn, disabled, css, aria) => {
+    if (!disabled) actions.set(aria || label, fn)
+    return ''
+  }
+  const render = () => {
+    actions.clear()
+    return menu.equipment({ s }, button, () => '', render, false)
+  }
+  menu.openWeapon(0)
+  assert.match(render(), /Montiert · 1 \/ 3/)
+  actions.get('Erweitertes Magazin Vorschau')()
+  actions.get('Stabiler Griff Vorschau')()
+  assert.match(render(), /Vorschau · 3 \/ 3/)
+  assert.match(render(), /<b>18<\/b>/)
+  actions.get('Grundmodell')()
+  assert.match(render(), /Grundmodell · 0 \/ 3/)
+  actions.get('Zurück')()
+  actions.get('Reflexvisier Vorschau')()
+  assert.match(render(), /Vorschau · 2 \/ 3/)
+  actions.get('Vorschau beenden')()
+  assert.match(render(), /Montiert · 1 \/ 3/)
+  actions.get('Nächste Waffe')()
+  assert.match(render(), /Serie · 0 \/ 3/)
+  assert.deepEqual(s, before)
+})
+
+test('Module und Schiffe haben gültige Geometrie und freie Eingänge', () => {
+  const bounds = (model, name) => {
+    assert.equal(model.name, name)
+    const box = new Box3().setFromObject(model)
+    assert.ok(!box.isEmpty())
+    assert.ok([...box.min.toArray(), ...box.max.toArray()].every(Number.isFinite))
+    return box
+  }
+  // Isolate the building footprints from environmental obstacles.
+  const world = new World({ ...fresh(), mode: 'cabin' }, settings)
+  for (const [id, [name]] of buildings.entries()) {
+    const model = pod(id)
+    const box = bounds(model, name)
+    if (id === 7) assert.ok(model.getObjectByName('rotor'))
+    assert.ok(Math.max(box.max.x, -box.min.x, box.max.z, -box.min.z) <= 3.001, name)
+    for (let turn = 0; turn < 4; turn++) {
+      world.blocks.length = 0
+      world.room(0, 0, id, turn)
+      if (outdoor(id)) assert.ok(world.solid(0, 0, 0.21), name)
+      else {
+        assert.ok(world.solid(turn % 2 ? 0 : 2.5, turn % 2 ? 2.5 : 0, 0.21), name)
+        for (let d = -3; d <= 3; d += 0.25)
+          assert.ok(!world.solid(turn % 2 ? d : 0, turn % 2 ? 0 : d, 0.21), name)
+      }
+    }
+    dispose(model)
+  }
+  dispose(world.scene)
+  const lengths = ships.map(([name], id) => {
+    const model = shuttle(id)
+    const box = bounds(model, name)
+    dispose(model)
+    return box.min.z
+  })
+  assert.equal(new Set(lengths).size, ships.length)
+})
+import { expeditions, landLimit, mapPercent } from '../src/expeditions.ts'
 
 test('Treffer, Sichtlinie, Munitionsverbrauch und Bossbelohnung', () => {
   const s = fresh()
@@ -97,7 +193,46 @@ test('Landegebiete, begehbare Module, Ressourcen und Ziele', () => {
     assert.equal(world.points.find((q) => q.id === 'site').name, w.site)
     assert.ok(!world.solid(0, -69, world.ground(0, -69)))
     assert.ok(world.points.some((q) => q.name === w.ore[0]))
+    const sites = world.points.filter((q) => q.kind === 'survey')
+    assert.equal(sites.length, 24)
+    assert.equal(new Set(sites.map((q) => q.id)).size, 24)
+    assert.equal(new Set(sites.map((q) => expeditions[p][q.index].type)).size, 8)
+    const e = Object.assign(Object.create(Engine.prototype), {
+      s,
+      world,
+      cam: new PerspectiveCamera(),
+      vy: 0,
+      ui: { save() {} },
+      sound: { play() {} },
+      notify() {},
+    })
+    for (const q of sites) {
+      const { x, y, z } = q.pos
+      assert.ok(Math.max(Math.abs(x), Math.abs(z)) < landLimit - 20)
+      assert.ok(Math.hypot(x, z) > 190)
+      assert.equal(world.ground(x, z + 2), y)
+      assert.ok(!world.solid(x, z + 2, y), q.name)
+      assert.ok(world.points.some((a) => a.kind === 'ore' && a.pos.distanceTo(q.pos) < 20))
+      Object.assign(s, { x, y, z: z + 2, waypoint: q.id, oxygen: 10 })
+      assert.equal(e.near()?.id, q.id)
+      e.interact()
+      assert.equal(s.waypoint, '')
+      assert.equal(s.oxygen, 100)
+      assert.ok(s.logs.includes(q.id))
+      const before = structuredClone(s)
+      e.interact()
+      assert.deepEqual(s, before)
+    }
+    assert.equal(validate(JSON.parse(JSON.stringify(s))).logs.length, 24)
+    Object.assign(s, { x: landLimit + 1, z: -landLimit - 1, y: 100 })
+    e.move(0)
+    assert.equal(s.x, landLimit)
+    assert.equal(s.z, -landLimit)
+    assert.equal(mapPercent(s.z), 0)
+    assert.equal(mapPercent(s.x), 100)
     if (!p) {
+      assert.ok(world.canBuild(sites[0].pos.x - 10, sites[0].pos.z + 13))
+      assert.ok(!world.canBuild(landLimit, 0))
       assert.ok(world.canBuild(0, 6))
       assert.ok(!world.canBuild(-12, 6))
       world.room(0, 6, 0, 0, 0)

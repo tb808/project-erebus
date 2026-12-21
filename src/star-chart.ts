@@ -1,17 +1,8 @@
 import * as T from 'three'
-import { worlds } from './data.ts'
-import { planetMaterial } from './orbit.ts'
+import { planetMaterial, sunMaterial } from './orbit.ts'
 import { rng } from './terrain.ts'
 
-// Planets in orbital order around the star. Sizes and distances are schematic.
-export const orbits = [
-  { id: 4, distance: 1.7, angle: -1.35, size: 0.37 },
-  { id: 1, distance: 2.6, angle: 0.44, size: 0.49 },
-  { id: 0, distance: 3.52, angle: 2.79, size: 0.66 },
-  { id: 2, distance: 4.53, angle: -0.72, size: 0.56 },
-  { id: 3, distance: 5.67, angle: 0.92, size: 0.53 },
-  { id: 5, distance: 6.8, angle: -2.13, size: 0.47 },
-] as const
+import { orbits, meridian, scale, planets } from './system.ts'
 
 function haloTexture() {
   const canvas = document.createElement('canvas')
@@ -28,32 +19,6 @@ function haloTexture() {
   return new T.CanvasTexture(canvas)
 }
 
-function sunMaterial() {
-  return new T.ShaderMaterial({
-    vertexShader: `
-      varying vec3 surface;
-      varying vec3 facing;
-      void main(){
-        surface = position;
-        facing = normalMatrix * normal;
-        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.);
-      }`,
-    fragmentShader: `
-      varying vec3 surface;
-      varying vec3 facing;
-      void main(){
-        vec3 d = normalize(surface);
-        float spots = sin(d.x*11. + 3.*sin(d.z*10.))*sin(d.y*18. + 5.*sin(d.x*9.));
-        float detail = sin(d.x*56. + 3.*sin(d.z*42.))*sin(d.y*61. + 3.*sin(d.z*57.));
-        float heat = smoothstep(-.64, .55, .68*spots + .24*detail);
-        float edge = clamp(dot(normalize(facing),vec3(0.,0.,1.)),0.,1.);
-        vec3 light = mix(vec3(1.,.28,.063),vec3(1.,.88,.56),.40 + heat*.54);
-        gl_FragColor = vec4(light*(.7+.3*edge),1.);
-        #include <colorspace_fragment>
-      }`,
-  })
-}
-
 export class StarChart {
   private renderer?: T.WebGLRenderer
   private scene = new T.Scene()
@@ -61,6 +26,7 @@ export class StarChart {
   private center = new T.Vector3()
   private chartOffset = new T.Vector3(0, 13, 8)
   private planets: T.Mesh[] = []
+  private ship = new T.Mesh(new T.OctahedronGeometry(0.15), new T.MeshBasicMaterial({ color: 0x91e1dd }))
   private orbitLines: T.LineLoop[] = []
   private route = new T.Line(
     new T.BufferGeometry(),
@@ -156,15 +122,31 @@ export class StarChart {
       this.planets[orbit.id] = planet
       this.scene.add(line, planet)
     }
+    const station = new T.Mesh(
+      new T.TorusGeometry(0.26, 0.07, 8, 32),
+      new T.MeshBasicMaterial({ color: 0xffc067 }),
+    )
+    station.geometry.rotateX(Math.PI / 2)
+    station.position.copy(meridian.center).divideScalar(scale)
+    station.userData.worldId = planets.length
+    this.planets.push(station)
+    this.scene.add(station, this.ship)
     return true
   }
 
-  mount(stage: HTMLElement, from: number, selected: number, onSelect: (id: number) => void) {
+  mount(
+    stage: HTMLElement,
+    from: number,
+    selected: number,
+    onSelect: (id: number) => void,
+    position: T.Vector3,
+  ) {
     if (!this.initialize()) {
       stage.classList.add('chart-unavailable')
       return
     }
     this.stage = stage
+    this.ship.position.copy(position).divideScalar(scale)
     this.selectPlanet = onSelect
     this.labels = Array.from(stage.querySelectorAll<HTMLButtonElement>('[data-map-planet]'))
     const surface = this.renderer!.domElement
@@ -255,8 +237,8 @@ export class StarChart {
       this.projected.copy(this.planets[index].position).project(this.camera)
       const x = (this.projected.x + 1) * 0.5 * this.viewWidth
       const y = (1 - this.projected.y) * 0.5 * this.viewHeight
-      const orbit = orbits.find((candidate) => candidate.id === index)!
-      const diameter = (orbit.size * this.viewHeight * this.zoom) / this.camera.top
+      const orbit = orbits.find((candidate) => candidate.id === index)
+      const diameter = ((orbit?.size ?? 0.33) * this.viewHeight * this.zoom) / this.camera.top
       label.style.left = x + 'px'
       label.style.top = y + 'px'
       label.style.setProperty('--planet-size', Math.max(24, diameter) + 'px')
@@ -274,9 +256,10 @@ export class StarChart {
       material.color.set(id === selected ? 0xd09462 : id === from ? 0x6aadb4 : 0x577680)
       material.opacity = id === selected ? 0.76 : id === from ? 0.68 : 0.51
     }
+    this.ship.visible = from < 0
     this.route.visible = this.from !== this.selected
     if (this.route.visible) {
-      const origin = this.planets[from].position
+      const origin = from < 0 ? this.ship.position : this.planets[from].position
       const target = this.planets[selected].position
       const apex = origin.clone().lerp(target, 0.5)
       apex.y += 0.84

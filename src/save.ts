@@ -37,7 +37,7 @@ export function validate(s: Game) {
   }
   if (
     s.v !== 1 ||
-    !['land', 'space', 'cabin'].includes(s.mode) ||
+    !['land', 'space', 'cabin', 'station'].includes(s.mode) ||
     !ok(s.p, 6) ||
     !ok(s.gun, weapons.length) ||
     !ok(s.ship, ships.length) ||

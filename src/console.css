@@ -1,3 +1,123 @@
+.surface-grid {
+  display: grid;
+  grid-template-columns: minmax(300px, 1fr) minmax(290px, 0.72fr);
+  gap: 24px;
+  max-width: 1150px;
+  margin: auto;
+}
+.surface-grid > div:first-child {
+  width: min(100%, 62vh);
+  margin: auto;
+}
+.surface-caption {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  margin-bottom: 9px;
+}
+.surface-caption small,
+.surface-nav small {
+  font-size: 11px;
+}
+.surface-map {
+  position: relative;
+  aspect-ratio: 1;
+  border: 1px solid var(--console-line);
+  isolation: isolate;
+}
+.surface-map::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background:
+    repeating-linear-gradient(90deg, #a4eef543 0 1px, transparent 1px 20%),
+    repeating-linear-gradient(#a4eef543 0 1px, transparent 1px 20%);
+  z-index: -1;
+}
+.surface-map canvas {
+  z-index: -2;
+}
+.surface-pin,
+.surface-player {
+  position: absolute;
+  transform: translate(-50%, -50%);
+}
+.surface-pin.above {
+  margin-top: -22px;
+}
+.surface-pin.below {
+  margin-top: 22px;
+}
+.surface-player {
+  color: var(--amber);
+  font-size: 20px;
+  text-shadow: 0 1px 5px black;
+  pointer-events: none;
+}
+.surface-pin button {
+  font: 12px var(--mono);
+  padding: 3px 5px;
+  background: #0a1921db;
+  border-color: #86cde583;
+  color: #c3efff;
+  white-space: nowrap;
+}
+.surface-pin .local-pin {
+  background: none;
+  border: none;
+  font-size: 15px;
+  line-height: 1;
+  padding: 0;
+  text-shadow: 0 1px 3px black;
+}
+.surface-pin .surveyed {
+  color: #85ebbb;
+  border-color: #85ebbb;
+}
+.surface-pin .selected,
+.console .surface-pin button:hover:not(:disabled) {
+  background: var(--console-accent);
+  color: #0a1318;
+}
+.surface-nav {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  max-height: 65vh;
+}
+.surface-nav .flex button {
+  flex: 1;
+  justify-content: center;
+  padding: 10px;
+}
+.destinations {
+  overflow-y: auto;
+  scrollbar-color: #39546b #06111b;
+  padding-right: 10px;
+}
+.destinations button {
+  width: 100%;
+  padding: 9px 11px;
+  margin-bottom: 3px;
+  background: #1c2c32;
+  border-color: transparent;
+}
+.destinations button span {
+  color: var(--blue);
+  width: 16px;
+}
+.destinations button small {
+  margin-left: auto;
+}
+.destinations > small {
+  margin: 17px 0 9px;
+  color: var(--console-accent);
+}
+@media (max-width: 900px) {
+  .surface-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
 #menu.console {
   background: radial-gradient(ellipse at 68% 22%, #0b2233ca, #04090eec 78%);
   backdrop-filter: blur(8px);
@@ -568,6 +688,152 @@
 }
 .weapon-data div + div {
   border-left-color: transparent;
+}
+.weapon-heading,
+.weapon-stage .stage-controls {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.weapon-heading {
+  min-height: 72px;
+  background: linear-gradient(105deg, #26383a, #17262b);
+  padding: 10px 16px;
+  border-bottom: 1px solid var(--console-line);
+}
+.weapon-heading small,
+.weapon-stage .weapon-status {
+  color: var(--console-accent);
+  font-size: 10px;
+}
+.weapon-heading h3 {
+  font-size: clamp(18px, 1.7vw, 26px);
+}
+.weapon-heading button {
+  padding: 7px 9px;
+  font-size: 12px;
+}
+.weapon-stage {
+  height: clamp(285px, 48vh, 490px);
+  background: radial-gradient(ellipse at 48% 43%, #496568, #1d3238 56%, #0e191f);
+}
+.weapon-stage .weapon-status {
+  position: absolute;
+  left: 15px;
+  top: 13px;
+  z-index: 2;
+  pointer-events: none;
+  text-shadow: 0 1px 3px #000;
+}
+.weapon-stage .weapon-hint {
+  position: absolute;
+  right: 15px;
+  top: 13px;
+  font-size: 10px;
+  pointer-events: none;
+}
+.bench-footer {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.bench-footer button {
+  margin-left: auto;
+  padding: 5px 8px;
+  font-size: 12px;
+  white-space: nowrap;
+}
+.weapon-stage .stage-controls {
+  right: 50%;
+  transform: translateX(50%);
+  gap: 5px;
+}
+.weapon-stage .stage-controls button {
+  min-width: 33px;
+  height: 29px;
+  padding: 0 6px;
+}
+.weapon-view .suit-data div {
+  padding: 12px 8px;
+}
+.kit-row .weapon-choice {
+  flex: 1;
+  min-width: 0;
+  text-align: left;
+  white-space: normal;
+  justify-content: space-between;
+  padding: 9px 11px;
+  background: #111d22;
+  border-color: var(--console-line);
+}
+.weapon-choice.active {
+  opacity: 1;
+  background: #2553575c;
+  border-color: #75d5cf99;
+  color: #acece3;
+}
+.mod-row .weapon-choice {
+  justify-content: flex-start;
+}
+.mod-row .weapon-choice small {
+  margin-top: 3px;
+  text-transform: none;
+  letter-spacing: 0;
+  font-size: 12px;
+}
+.mod-check {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 21px;
+  height: 21px;
+  background: #0c181d;
+  border: 1px solid var(--console-line);
+}
+.active .mod-check {
+  background: #92e0cf;
+  color: #101b20;
+}
+.bench-selector strong {
+  margin-right: auto;
+}
+.bench-selector button[aria-label] {
+  font-size: 19px;
+  padding: 3px 10px;
+}
+.arms-dealer {
+  margin-bottom: 20px;
+}
+.arms-dealer .kit-row {
+  padding: 7px 0;
+}
+.arms-dealer .weapon-stage {
+  height: clamp(235px, 37vh, 360px);
+}
+@media (max-width: 990px) {
+  .weapon-stage .weapon-hint {
+    display: none;
+  }
+  .weapon-view .suit-data {
+    grid-template-columns: 1fr 1fr;
+    grid-auto-flow: row;
+  }
+  .mod-row .weapon-choice {
+    padding: 8px 6px;
+    gap: 5px;
+  }
+  .weapon-heading {
+    flex-wrap: wrap;
+  }
+}
+@media (max-width: 660px) {
+  .equipment-layout:has(.weapon-view) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .weapon-stage {
+    height: 240px;
+  }
 }
 .skill-data {
   margin-top: 0;

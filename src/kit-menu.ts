@@ -1,6 +1,6 @@
 import { ships, weapons } from './data.ts'
-import { count, add, weight, limit, storage, mag, ammo, maxShield } from './state.ts'
-import { Inspection, itemKind, itemTint } from './inspection.ts'
+import { count, add, weight, limit, storage, mag, magazineSize, ammo, maxShield, unlock } from './state.ts'
+import { Inspection, itemKind, itemTint, type WeaponView } from './inspection.ts'
 import type { Engine } from './engine.ts'
 
 type Button = (label: string, action: () => void, disabled?: boolean, css?: string, aria?: string) => string
@@ -40,6 +40,11 @@ const weaponClasses = [
   'Energiegewehr',
   'Archivwaffe',
 ]
+const modifications = [
+  ['s', 'Reflexvisier', 'Leuchtpunkt und Zielrahmen', 450],
+  ['m', 'Erweitertes Magazin', '50 % mehr Kapazität', 600],
+  ['g', 'Stabiler Griff', '60 % weniger Rückstoss', 300],
+] as const
 const fmt = (n: number) => new Intl.NumberFormat('de-CH', { maximumFractionDigits: 2 }).format(n)
 const meter = (value: number, capacity: number) =>
   '<span class="kit-meter" aria-hidden="true"><i style="width:' +
@@ -52,16 +57,35 @@ export class KitMenu {
   private filter = 'Alle'
   private selected = ''
   private tab = 'Anzug'
+  private selectedGun = -1
+  // Store only differences from the installed configuration, never in the save.
+  private trial = new Set<string>()
+  private original = false
+  private view?: WeaponView
+
+  selectGun(id: number) {
+    this.selectedGun = id
+    this.trial.clear()
+    this.original = false
+  }
+
+  openWeapon(id: number) {
+    this.selectGun(id)
+    this.tab = 'Modifikationen'
+  }
 
   attach(menu: HTMLElement, e: Engine) {
     const stage = menu.querySelector<HTMLElement>('.inspection-stage')
     if (!stage) return
     const item = stage.dataset.item
-    this.preview.mount(stage, e.s, item)
+    this.preview.mount(stage, e.s, item, stage.classList.contains('weapon-stage') ? this.view : undefined)
     if (item === undefined) {
       // Reuse the preview across equipment tabs and after equipment changes.
       menu.querySelector('[data-rotate="left"]')?.addEventListener('click', () => this.preview.rotate(-0.48))
       menu.querySelector('[data-rotate="right"]')?.addEventListener('click', () => this.preview.rotate(0.48))
+      menu.querySelector('[data-zoom="in"]')?.addEventListener('click', () => this.preview.magnify(0.2))
+      menu.querySelector('[data-zoom="out"]')?.addEventListener('click', () => this.preview.magnify(-0.2))
+      menu.querySelector('[data-reset]')?.addEventListener('click', () => this.preview.resetWeapon())
     } else {
       this.preview.addThumbnails(menu.querySelectorAll<HTMLElement>('[data-thumbnail]'))
     }
@@ -198,31 +222,138 @@ export class KitMenu {
       </div>`
   }
 
+  private weaponStage(e: Engine, id: number, b: Button, update: () => void) {
+    const s = e.s
+    const [name, damage, , , reload, range] = weapons[id]
+    const keys = modifications.map(([code]) => id + code)
+    const mounted = keys.filter((key) => s.mods.includes(key))
+    const mods = this.original ? [] : keys.filter((key) => mounted.includes(key) !== this.trial.has(key))
+    this.view = { id, mods }
+    const comparing = mounted.length || this.trial.size
+    const capacity = magazineSize(id, mods)
+    const status = this.original
+      ? 'Grundmodell'
+      : this.trial.size
+        ? 'Vorschau'
+        : mounted.length
+          ? 'Montiert'
+          : 'Serie'
+    return `<section class="kit-block weapon-view" aria-label="Waffenvorschau">
+      <div class="weapon-heading">
+        <div><small>${weaponClasses[id]}</small><h3>${name}</h3></div>
+        ${
+          comparing
+            ? b(
+                this.original ? 'Zurück' : 'Grundmodell',
+                () => {
+                  this.original = !this.original
+                  update()
+                },
+                false,
+                'quiet',
+              )
+            : ''
+        }
+      </div>
+      <div class="inspection-stage weapon-stage" tabindex="0" aria-label="${name} in 3D. Mit der Maus oder Pfeiltasten drehen. Mit dem Mausrad zoomen.">
+        <small class="weapon-status" aria-live="polite">${status} · ${mods.length} / 3</small>
+        <small class="weapon-hint">Ziehen zum Drehen</small>
+        <div class="stage-controls">
+          <button type="button" data-rotate="left" aria-label="Nach links drehen">←</button>
+          <button type="button" data-rotate="right" aria-label="Nach rechts drehen">→</button>
+          <button type="button" data-zoom="out" aria-label="Verkleinern">−</button>
+          <button type="button" data-zoom="in" aria-label="Vergrössern">+</button>
+          <button type="button" data-reset aria-label="Ansicht zurücksetzen">↺</button>
+        </div>
+      </div>
+      <dl class="kit-data suit-data">
+        ${datum('Schaden', String(damage))}
+        ${datum('Magazin', capacity === weapons[id][3] ? String(capacity) : '<b>' + capacity + '</b>')}
+        ${datum('Reichweite', range + ' m')}
+        ${datum('Ladezeit', fmt(reload / (1 + s.skill[0] * 0.14)) + ' s')}
+      </dl>
+    </section>`
+  }
+
+  tradeWeapons(e: Engine, b: Button, buy: Buy, update: () => void, discount: number) {
+    const s = e.s
+    const id = this.selectedGun >= 1 && this.selectedGun <= 5 ? this.selectedGun : 1
+    const rows = weapons
+      .slice(1, 6)
+      .map(([name, , , , , , , cost], i) => {
+        const n = i + 1
+        const locked = n === 5 && !s.tech.includes(3)
+        const price = Math.ceil(cost * (1 - discount))
+        return `<div class="kit-row">
+        ${b(
+          '<span><small>' + weaponClasses[n] + '</small><strong>' + name + '</strong></span>',
+          () => {
+            this.selectGun(n)
+            update()
+          },
+          false,
+          'weapon-choice selectable' + (n === id ? ' active' : ''),
+          name + ' ansehen',
+        )}
+        ${
+          s.guns.includes(n)
+            ? '<span class="status-tag">Im Besitz</span>'
+            : buy(
+                price,
+                () => {
+                  this.selectGun(n)
+                  unlock(s, n)
+                  e.tool = e.holster = false
+                  e.refreshGun()
+                },
+                locked ? 'Plasmatechnik' : price + ' CR',
+                locked,
+              )
+        }
+      </div>`
+      })
+      .join('')
+    return `<div class="equipment-layout arms-dealer">
+      ${this.weaponStage(e, id, b, update)}
+      <div class="kit-block equipment-details"><h3 class="kit-subhead">Waffen ansehen</h3>${rows}</div>
+    </div>`
+  }
+
   equipment(e: Engine, b: Button, buy: Buy, update: () => void, workshop: boolean) {
     const s = e.s
     const armored = !!s.inv.Panzerung && s.armor
     const protection = armored ? 'Gepanzerter Raumanzug' : 'Standard-Raumanzug'
     const current = weapons[s.gun]
     const available = Math.floor(s.xp / 300) - s.skill.reduce((total, n) => total + n, 0)
-    const weaponRow = (id: number) => {
-      const equipped = id === s.gun
-      return `<div class="kit-row"><div><small>${weaponClasses[id]}</small><strong>${weapons[id][0]}</strong></div>${
-        equipped
-          ? '<span class="status-tag">Aktiv</span>'
-          : b(
-              'Ausrüsten',
-              () => {
-                s.gun = id
-                e.tool = false
-                e.refreshGun()
-                update()
-              },
-              false,
-              'quiet',
-              weapons[id][0] + ' ausrüsten',
-            )
-      }</div>`
+    const equip = (id: number) => {
+      s.gun = id
+      e.tool = e.holster = false
+      e.refreshGun()
+      this.openWeapon(id)
+      update()
     }
+    const weaponRow = (id: number) =>
+      `<div class="kit-row">
+        ${b(
+          '<span><small>' +
+            weaponClasses[id] +
+            '</small><strong>' +
+            weapons[id][0] +
+            '</strong></span><span aria-hidden="true">↗</span>',
+          () => {
+            this.openWeapon(id)
+            update()
+          },
+          false,
+          'weapon-choice quiet',
+          weapons[id][0] + ' ansehen',
+        )}
+        ${
+          id === s.gun
+            ? '<span class="status-tag">Aktiv</span>'
+            : b('Ausrüsten', () => equip(id), false, 'quiet', weapons[id][0] + ' ausrüsten')
+        }
+      </div>`
     const installed = [
       s.inv.Filter && 'Gasfilter',
       s.tech.includes(0) && 'Exoskelett',
@@ -258,31 +389,68 @@ export class KitMenu {
         ${datum('Magazin', s.mags[s.gun] + ' / ' + mag(s))}
         ${datum('Reserve', count(s.inv, ammo(s)) + ' ' + ammo(s))}
       </dl>`
-    const mods = `
-      <div class="kit-row"><div><small>${weaponClasses[s.gun]}</small><strong>${current[0]}</strong></div></div>
-      <p class="kit-note">${workshop ? 'Kauf und Einbau verfügbar.' : 'Kauf am Handelsposten oder in einer aktiven Waffenwerkstatt.'}</p>
-      ${[
-        ['Reflexvisier', 'Klareres Zielen', 's', 450],
-        ['Erweitertes Magazin', '50 % mehr Kapazität', 'm', 600],
-        ['Stabiler Griff', 'Geringerer Rückstoss', 'g', 300],
-      ]
-        .map(([label, info, code, cost]) => {
-          const key = `${s.gun}${code}`
-          return `<div class="kit-row"><div><strong>${label}</strong><small>${info}</small></div>${
-            s.mods.includes(key)
-              ? '<span class="status-tag">Montiert</span>'
-              : buy(
-                  Number(cost),
-                  () => {
-                    s.mods.push(key)
-                    e.refreshGun()
-                  },
-                  cost + ' CR',
-                  !workshop,
-                )
-          }</div>`
+    const bench = this.tab === 'Modifikationen'
+    const id = s.guns.includes(this.selectedGun) ? this.selectedGun : s.gun
+    const cycle = (step: number) => {
+      this.selectGun(s.guns[(s.guns.indexOf(id) + step + s.guns.length) % s.guns.length])
+      update()
+    }
+    const mods = bench
+      ? `
+      <div class="kit-row bench-selector">
+        ${s.guns.length > 1 ? b('‹', () => cycle(-1), false, 'quiet', 'Vorherige Waffe') : ''}
+        <strong>${weapons[id][0]}</strong>
+        ${id === s.gun ? '<span class="status-tag">Aktiv</span>' : b('Ausrüsten', () => equip(id), false, 'quiet')}
+        ${s.guns.length > 1 ? b('›', () => cycle(1), false, 'quiet', 'Nächste Waffe') : ''}
+      </div>
+      <p class="kit-note">Blende Aufsätze zur Vorschau ein oder aus. Ein Klick auf den Preis kauft und montiert den Aufsatz.</p>
+      ${modifications
+        .map(([code, label, info, cost]) => {
+          const key = id + code
+          const owned = s.mods.includes(key)
+          const selected = !this.original && owned !== this.trial.has(key)
+          const toggle = () => {
+            if (this.original) {
+              this.trial = new Set(modifications.map(([c]) => id + c).filter((k) => s.mods.includes(k)))
+            }
+            if (this.trial.has(key)) this.trial.delete(key)
+            else this.trial.add(key)
+            this.original = false
+            update()
+          }
+          const action = owned
+            ? '<span class="status-tag">Montiert</span>'
+            : buy(
+                cost,
+                () => {
+                  s.mods.push(key)
+                  this.trial.delete(key)
+                  this.original = false
+                  if (s.gun === id) e.refreshGun()
+                },
+                cost + ' CR',
+                !workshop,
+              )
+          return `<div class="kit-row mod-row">
+          ${b('<span class="mod-check">' + (selected ? '✓' : '+') + '</span><span><strong>' + label + '</strong><small>' + info + '</small></span>', toggle, false, 'weapon-choice selectable' + (selected ? ' active' : ''), label + ' Vorschau')}
+          ${action}</div>`
         })
-        .join('')}`
+        .join('')}
+      <div class="bench-footer"><p class="kit-note">${workshop ? 'Einbau beim Kauf · Nur für diese Waffe' : 'Kauf am Handelsposten oder in einer aktiven Waffenwerkstatt.'}</p>
+      ${
+        this.trial.size
+          ? b(
+              'Vorschau beenden',
+              () => {
+                this.selectGun(id)
+                update()
+              },
+              false,
+              'quiet',
+            )
+          : ''
+      }</div>`
+      : ''
     const skills = `
       <dl class="kit-data skill-data">${datum('Erfahrung', s.xp + ' XP')}${datum('Verfügbare Punkte', String(available))}</dl>
       <p class="kit-note">Alle 300 XP erhältst du einen Fähigkeitspunkt.</p>
@@ -311,7 +479,10 @@ export class KitMenu {
         .join('')}`
     return `
       <div class="equipment-layout">
-        <section class="kit-block pilot-block" aria-label="Spielfigur">
+        ${
+          bench
+            ? this.weaponStage(e, id, b, update)
+            : `<section class="kit-block pilot-block" aria-label="Spielfigur">
           <div class="inspection-stage pilot-stage" tabindex="0" aria-label="Drehbares 3D-Modell deiner Spielfigur. Mit den Pfeiltasten drehen.">
             <span class="stage-ring"></span>
             <div class="stage-controls">
@@ -325,7 +496,8 @@ export class KitMenu {
             ${datum('Schild', Math.ceil(s.shield) + ' / ' + maxShield(s))}
             ${datum('Sauerstoff', Math.ceil(s.oxygen) + ' %')}
           </dl>
-        </section>
+        </section>`
+        }
         <section class="kit-block equipment-detail" aria-label="Ausrüstung verwalten">
           <div class="kit-tabs" role="group" aria-label="Ausrüstungsansicht">
             ${['Anzug', 'Modifikationen', 'Fähigkeiten']
@@ -333,6 +505,7 @@ export class KitMenu {
                 b(
                   tab,
                   () => {
+                    if (tab !== this.tab) this.selectGun(s.gun)
                     this.tab = tab
                     update()
                   },

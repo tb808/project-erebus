@@ -1,4 +1,4 @@
-import { worlds, buildings, ships, weapons, prices, factions, recipes, research, type Stock } from './data.ts'
+import { worlds, buildings, ships, prices, factions, recipes, research, type Stock } from './data.ts'
 import { story, chapters, endings, jobs } from './story.ts'
 import {
   settings,
@@ -19,7 +19,18 @@ import { slot, validate, type Slot } from './save.ts'
 import type { Engine } from './engine.ts'
 import { KitMenu } from './kit-menu.ts'
 import { StarMenu } from './star-menu.ts'
+import { hall, stores } from './meridian.ts'
+import { currentOrbit } from './system.ts'
+import { surfaceMap, drawRelief } from './surface-map.ts'
 export const el = (id: string) => document.getElementById(id)!
+function locationName(s: Game) {
+  if (s.mode === 'station') return 'Station Meridian'
+  if (s.mode === 'space') {
+    const orbit = currentOrbit(s)
+    return orbit < 0 ? 'Erebus-System' : worlds[orbit].name + ' · Orbit'
+  }
+  return worlds[s.p].name + (s.mode === 'cabin' ? ' · Borddeck' : '')
+}
 const paths = {
   play: 'M6 3L20 12L6 21Z',
   save: 'M3 6h7l2 2h9v12H3zM3 6V4h7l2 2h7v2',
@@ -177,6 +188,7 @@ export class Interface {
       s = e.s,
       b = this.btn.bind(this),
       go = (k: number) => () => this.open(k)
+    if (s.mode === 'space' && i === 4) i = 5
     const scroll = keep ? document.querySelector('article')?.scrollTop || 0 : 0
     const focused =
       keep && document.activeElement instanceof HTMLButtonElement ? document.activeElement : null
@@ -217,7 +229,9 @@ export class Interface {
         ) +
         '<div class="flex">' +
         [14, 12, 13].map((k) => b(labels[k], go(k))).join('') +
-        b('Zur Fähre zurückkehren', () => e.rescue(false)) +
+        b(s.mode === 'station' ? 'Zum Hangar zurückkehren' : 'Zur Fähre zurückkehren', () =>
+          e.rescue(false),
+        ) +
         b('Speichern & Hauptmenü', async () => {
           await this.save()
           this.home()
@@ -243,6 +257,7 @@ export class Interface {
         )
       })
     }
+    if (!keep && (i === 2 || i === 10)) this.kit.selectGun(s.gun)
     if (i === 2) html = this.kit.equipment(e, b, buy, update, !!trade || online(5))
     if (i === 3) {
       html = `<div class="journal-layout"><section class="journal-lead">
@@ -268,7 +283,7 @@ export class Interface {
               s.logs.includes('0wreck'),
               s.dead.includes('1a'),
               s.scans.includes(2),
-              trade && s.p === 0 && has(inv, c),
+              trade && s.mode === 'land' && s.p === 0 && has(inv, c),
               has(inv, c),
               s.dead.includes('5space'),
             ][j]
@@ -310,36 +325,50 @@ export class Interface {
           : '') +
         '</div>'
     }
-    if (i === 4) {
+    if (i === 4 && s.mode === 'land') html = surfaceMap(this)
+    if (i === 4 && s.mode === 'station') {
+      const coords = (x: number, z: number) =>
+        `left:${50 + (100 * x) / hall.width}%;top:${50 + (100 * z) / hall.length}%`
+      const points = e.world.points.filter((q) => q.kind === 'shop' || q.kind === 'launch')
+      html = `<section class="station-plan"><div class="deck">
+        <span class="atrium">◉</span>
+        ${points
+          .map(
+            (q) =>
+              `<div style="${coords(q.pos.x, q.pos.z)}">${b(
+                q.name,
+                () => {
+                  s.waypoint = q.id
+                  this.close()
+                },
+                false,
+                s.waypoint === q.id ? 'primary' : '',
+              )}</div>`,
+          )
+          .join('')}
+        <i style="${coords(s.x, s.z)};transform:translate(-50%,-50%) rotate(${-s.yaw}rad)">▲</i>
+      </div><div><small>Meridian / Deck 01</small><h3>Stationsplan</h3>
+      <p>Wähle einen Stand, um ihn im Basar zu markieren. Das Dreieck zeigt deine Position und Blickrichtung.</p>
+      <p>Im Freihandel kannst du Waren aus allen sechs Welten kaufen und verkaufen. In der Werft wechselst du dein Schiff.</p>
+      <p>Geh zum Schiff in Hangar 01 und drücke E, um abzudocken.</p>
+      ${
+        s.waypoint
+          ? b('Markierung entfernen', () => {
+              s.waypoint = ''
+              update()
+            })
+          : ''
+      }
+      </div></section>`
+    }
+    if (i === 4 && s.mode === 'cabin') {
       const pts =
-        e.world?.points.filter((q) =>
-          ['site', 'shop', 'ship', 'base', 'wreck', 'pilot', 'exit', 'cargo', 'planet', 'dock'].includes(
-            q.kind,
-          ),
-        ) || []
+        e.world?.points.filter((q) => ['pilot', 'exit', 'cargo', 'planet', 'dock'].includes(q.kind)) || []
       html =
         '<div class="grid"><div class="map">' +
-        (s.mode === 'land'
-          ? pts
-              .map(
-                (q) =>
-                  '<span style="left:' +
-                  (50 + q.pos.x * 0.43) +
-                  '%;top:' +
-                  (50 + q.pos.z * 0.43) +
-                  '%">' +
-                  (q.kind === 'base' ? '▣' : '◇ ' + q.name) +
-                  '</span>',
-              )
-              .join('') +
-            '<span style="left:' +
-            (50 + s.x * 0.43) +
-            '%;top:' +
-            (50 + s.z * 0.43) +
-            '%;color:#ffbe65;font-size:24px;rotate:' +
-            -s.yaw +
-            'rad">▲</span>'
-          : '<span style="left:50%;top:50%">' + (s.mode === 'space' ? 'Orbit' : 'Borddeck') + '</span>') +
+        '<span style="left:50%;top:50%">' +
+        'Borddeck' +
+        '</span>' +
         '</div><div><small>Navigationsziel</small>' +
         [
           b('Hauptmission', () => {
@@ -444,7 +473,7 @@ export class Interface {
         '</div>'
     }
     if (i === 8) {
-      const access = trade || s.mode === 'cabin' || near?.id === 'ship'
+      const access = trade || s.mode === 'cabin' || near?.id === 'ship' || near?.kind === 'launch'
       html =
         '<p>Flottenverwaltung an der Fähre oder am Handelsposten. Hülle ' +
         Math.ceil(s.hull) +
@@ -516,34 +545,50 @@ export class Interface {
       const discount = Math.min(0.25, (s.rep[5] + s.rep[0]) / 300)
       html =
         '<div class="flex">' +
-        b('Modifikationen', go(2)) +
+        b('Modifikationen', () => {
+          this.kit.openWeapon(s.gun)
+          this.open(2)
+        }) +
         b('Flotte', go(8)) +
         '<small>Rufrabatt ' +
         Math.round(discount * 100) +
         ' %</small></div>'
-      weapons.slice(1, 6).forEach(
-        ([name, , , , , , , cost], j) =>
-          (html += row(
-            name,
-            s.guns.includes(j + 1)
-              ? '<b>Im Besitz</b>'
-              : buy(
-                  Math.ceil(cost * (1 - discount)),
-                  () => {
-                    unlock(s, j + 1)
-                    e.refreshGun()
-                  },
-                  j === 4 && !s.tech.includes(3) ? 'Plasmatechnik' : undefined,
-                  j === 4 && !s.tech.includes(3),
-                ),
-          )),
-      )
-      for (const k of new Set([...Object.keys(prices), ...w.ore, ...Object.keys(inv)])) {
+      const store = s.mode === 'station' && near ? stores[near.index] : undefined
+      if (store) {
+        html = '<h3>' + store.name + '</h3><small>Rufrabatt ' + Math.round(discount * 100) + ' %</small>'
+        if (store.id === 'clinic')
+          html += row(
+            'Behandlung · Gesundheit auffüllen',
+            buy(
+              35,
+              () => {
+                s.hp = 100
+              },
+              undefined,
+              s.hp >= 100,
+            ),
+          )
+        if (store.id === 'yard') html += b('Flotte verwalten', go(8))
+        if (store.id === 'workshop' || store.id === 'arsenal')
+          html += b('Modifikationen', () => {
+            this.kit.openWeapon(s.gun)
+            this.open(2)
+          })
+      }
+      if (!store || store.id === 'arsenal') html += this.kit.tradeWeapons(e, b, buy, update, discount)
+      const ores = store ? worlds.flatMap((planet) => planet.ore) : w.ore
+      const goods =
+        !store || store.id === 'exchange'
+          ? [...Object.keys(prices), ...ores, ...Object.keys(inv)]
+          : store.id === 'minerals'
+            ? [...store.items, ...ores]
+            : store.items
+      for (const k of new Set(goods)) {
         let n = k === 'Munition' || k === 'Zellen' ? 30 : 1,
           cr = (prices[k] || 110) * n
         html += row(
           k + ' × ' + n + ' <small>Im Besitz ' + count(inv, k) + '</small>',
-          (prices[k] || w.ore.includes(k)
+          (prices[k] || ores.includes(k)
             ? buy(
                 Math.ceil(cr * (1 - discount)),
                 () => add(inv, k, n),
@@ -630,7 +675,7 @@ export class Interface {
         ['Inventar / Journal / Karte / Bauen', 'I · J · M · B'],
         ['Rover rufen / absteigen', 'V · aktive Garage'],
         ['Schub / Seitwärts / Boost', 'W S · A D · Shift'],
-        ['Flugassistent / Landen / Andocken', 'G · E · E nahe der Station'],
+        ['Meridian anfliegen / Landen oder andocken / Stationsplan', 'G · E in Reichweite · M'],
         ['Pause / Freigabe der Maus', 'Esc · P'],
       ]
         .map(([k, a]) => row(k, '<kbd>' + a + '</kbd>'))
@@ -641,7 +686,7 @@ export class Interface {
         html += row(
           (j ? 'Spielstand ' + j : 'Automatisch') +
             '<small>' +
-            (a ? worlds[a.state.p].name + ' · ' + new Date(a.time).toLocaleString('de-CH') : 'Leer') +
+            (a ? locationName(a.state) + ' · ' + new Date(a.time).toLocaleString('de-CH') : 'Leer') +
             '</small>',
           (j && e.playing
             ? b('Speichern', async () => {
@@ -701,7 +746,7 @@ export class Interface {
     const inGame = e.playing && ![15, 16, 22].includes(i)
     if (inGame) {
       const active = ({ 19: 8, 20: 6, 11: 6, 21: 1 } as Record<number, number>)[i] ?? i
-      const key: Record<number, string> = { 1: 'I', 3: 'J', 4: 'M', 0: 'Esc' }
+      const key: Record<number, string> = { 1: 'I', 3: 'J', [s.mode === 'space' ? 5 : 4]: 'M', 0: 'Esc' }
       const navItem = (j: number, mark: string) =>
         b(
           `<span class="nav-mark" aria-hidden="true">${mark}</span>${labels[j]}${key[j] ? '<kbd>' + key[j] + '</kbd>' : ''}`,
@@ -717,7 +762,7 @@ export class Interface {
             ${navItem(1, '▦')}${navItem(2, '⬡')}${navItem(3, '≡')}${navItem(9, '◫')}
           </div>
           <div class="nav-group"><small>Navigation</small>
-            ${navItem(4, '⌖')}${navItem(5, '✧')}${navItem(8, '△')}
+            ${s.mode === 'space' ? '' : navItem(4, '⌖')}${navItem(5, '✧')}${navItem(8, '△')}
           </div>
           <div class="nav-group"><small>Verwaltung</small>
             ${navItem(6, '▤')}${navItem(7, '◈')}${trade ? navItem(10, '◇') : ''}${navItem(0, 'Ⅱ')}
@@ -739,7 +784,7 @@ export class Interface {
     menu.innerHTML = inGame
       ? `<section class="panel console-panel">${nav}<div class="console-page">
           <header>
-            <div class="console-heading"><small>${w.name}${s.mode === 'space' ? ' · Orbit' : s.mode === 'cabin' ? ' · Borddeck' : ''}</small><h2>${labels[i]}</h2></div>
+            <div class="console-heading"><small>${locationName(s)}</small><h2>${i === 4 && s.mode === 'station' ? 'Basar' : labels[i]}</h2></div>
             <div class="console-balance"><small>Guthaben</small><b>${s.credits.toLocaleString('de-CH')} CR</b></div>
             ${close}
           </header>
@@ -748,6 +793,8 @@ export class Interface {
       : `<section class="panel"><header><div><small>Project Erebus${e.playing ? ' / ' + w.name : ''}</small>
           <h2>${labels[i]}</h2></div>${close}</header><article>${html}</article></section>`
     menu.querySelector('article')!.scrollTop = scroll
+    const relief = menu.querySelector<HTMLCanvasElement>('#relief')
+    if (relief) drawRelief(relief, s.p)
     const navigation = menu.querySelector<HTMLElement>('.console-sidebar nav')
     const currentPage = navigation?.querySelector<HTMLElement>('button.active')
     if (navigation && currentPage && navigation.scrollWidth > navigation.clientWidth) {

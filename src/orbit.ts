@@ -1,6 +1,32 @@
 import * as T from 'three'
 import { worlds } from './data.ts'
 
+export function sunMaterial() {
+  return new T.ShaderMaterial({
+    vertexShader: `
+      varying vec3 surface;
+      varying vec3 facing;
+      void main(){
+        surface = position;
+        facing = normalMatrix * normal;
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.);
+      }`,
+    fragmentShader: `
+      varying vec3 surface;
+      varying vec3 facing;
+      void main(){
+        vec3 d = normalize(surface);
+        float spots = sin(d.x*11. + 3.*sin(d.z*10.))*sin(d.y*18. + 5.*sin(d.x*9.));
+        float detail = sin(d.x*56. + 3.*sin(d.z*42.))*sin(d.y*61. + 3.*sin(d.z*57.));
+        float heat = smoothstep(-.64, .55, .68*spots + .24*detail);
+        float edge = clamp(dot(normalize(facing),vec3(0.,0.,1.)),0.,1.);
+        vec3 light = mix(vec3(1.,.28,.063),vec3(1.,.88,.56),.40 + heat*.54);
+        gl_FragColor = vec4(light*(.7+.3*edge),1.);
+        #include <colorspace_fragment>
+      }`,
+  })
+}
+
 // Generate continents, cloud banks and the thin illuminated atmospheric rim in object space.
 export function planetMaterial(p: number, chart = false) {
   const w = worlds[p]
