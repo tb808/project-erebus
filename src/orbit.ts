@@ -2,7 +2,7 @@ import * as T from 'three'
 import { worlds } from './data.ts'
 
 // Generate continents, cloud banks and the thin illuminated atmospheric rim in object space.
-export function planetMaterial(p: number) {
+export function planetMaterial(p: number, chart = false) {
   const w = worlds[p]
   return new T.ShaderMaterial({
     uniforms: {
@@ -10,6 +10,7 @@ export function planetMaterial(p: number) {
       land: { value: new T.Color(w.soil) },
       air: { value: new T.Color(w.sky) },
       offset: { value: p * 12.3 },
+      clouds: { value: chart ? [0.54, 0.13, 0.62, 0.68, 0.16, 0.25][p] : 1 },
     },
     vertexShader: `varying vec3 local;varying vec3 N;varying vec3 eye;
   void main(){
@@ -18,7 +19,7 @@ export function planetMaterial(p: number) {
    gl_Position=projectionMatrix*mv;
   }`,
     fragmentShader: `varying vec3 local;varying vec3 N;varying vec3 eye;
-  uniform vec3 water,land,air;uniform float offset;
+  uniform vec3 water,land,air;uniform float offset,clouds;
   float hash(vec3 p){
    p=fract(p*.1031);p+=dot(p,p.zyx+33.33);return fract((p.x+p.y)*p.z);
   }
@@ -36,7 +37,7 @@ export function planetMaterial(p: number) {
    float rim=1.-max(0.,dot(normalize(eye),normalize(N)));
    float cloud=smoothstep(.44,.72,fb(p*1.92+fb(p*2.7)*2.+vec3(22.,d.y*12.,2.)));
    vec3 col=mix(water*.48,land*(.52+fb(p*17.)),smoothstep(.51,.53,h));
-   col=mix(col,vec3(.94,.96,1.),cloud*.84+smoothstep(.83,.99,abs(d.y))*.15);
+   col=mix(col,vec3(.94,.96,1.),(cloud*.84+smoothstep(.83,.99,abs(d.y))*.15)*clouds);
    col=col*(l*1.36+.024)+air*(pow(rim,2.)+.12)*(.23+l)+vec3(.5,.78,1.)*pow(rim,5.)*(l+.14);
    gl_FragColor=vec4(col,1.);
    #include <colorspace_fragment>

@@ -13,7 +13,7 @@ Wähle **Neues Spiel**. Nach der Notlandung auf Aether siehst du links die Fähr
 1. Drücke **B**, wähle beim Wohnmodul **Platzieren** und bestätige den blauen Umriss mit Linksklick. Drehe das Modul mit **R**. Bei roter Vorschau wechsle die Fläche.
 2. Gehe zu den hellblauen und orangefarbenen Kristallen. Mit **E** sammelst du Eisen und Kupfer. Die Reparatur braucht vier Eisen und zwei Kupfer. Mit **Q** markierst du weitere Vorkommen.
 3. Gehe ans Heck der Fähre und repariere sie mit **E**. Folge der gelben Markierung zur Forschungsstation im Norden. Das Terminal befindet sich vor dem Gebäude. Öffne mit **J** das Journal.
-4. Kehre zur Fähre zurück und steige am Heck ein. Gehe im Schiff zum Cockpit und drücke **E**. Wähle im Orbit mit **M** dein Sprungziel. **E** löst die automatische Landung aus. Direkt an der Raumstation öffnet **E** den Handel.
+4. Kehre zur Fähre zurück und steige am Heck ein. Gehe im Schiff zum Cockpit und drücke **E**. Öffne im Orbit mit **M** die Sternenkarte. Wähle einen Planeten auf der 3D-Karte oder in der Liste und klicke auf **Sprung nach …**. Du kannst die Karte ziehen und mit dem Mausrad zoomen. **E** löst im Zielorbit die automatische Landung aus. Direkt an der Raumstation öffnet **E** den Handel.
 5. Entdecke die sechs Welten. Im Journal kannst du unabhängig vom Hauptziel Aufträge annehmen und Belohnungen abholen. Die letzte Entscheidung schliesst die Geschichte ab. Du kannst danach weiterspielen.
 
 ## Steuerung

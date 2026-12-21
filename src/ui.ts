@@ -18,6 +18,7 @@ import {
 import { slot, validate, type Slot } from './save.ts'
 import type { Engine } from './engine.ts'
 import { KitMenu } from './kit-menu.ts'
+import { StarMenu } from './star-menu.ts'
 export const el = (id: string) => document.getElementById(id)!
 const paths = {
   play: 'M6 3L20 12L6 21Z',
@@ -71,6 +72,7 @@ export class Interface {
   callbacks: (() => void)[] = []
   slots: (Slot | undefined)[] = []
   kit = new KitMenu()
+  starMenu = new StarMenu()
   e: Engine
   constructor(e: Engine) {
     this.e = e
@@ -115,6 +117,7 @@ export class Interface {
   }
   home() {
     this.kit.preview.unmount()
+    this.starMenu.unmount()
     const e = this.e
     e.pause()
     e.playing = false
@@ -164,6 +167,7 @@ export class Interface {
   }
   close() {
     this.kit.preview.unmount()
+    this.starMenu.unmount()
     if (!this.e.playing) this.home()
     else if (this.e.s.hp <= 0) this.open(16)
     else this.e.resume()
@@ -177,6 +181,7 @@ export class Interface {
     const focused =
       keep && document.activeElement instanceof HTMLButtonElement ? document.activeElement : null
     this.kit.preview.unmount()
+    this.starMenu.unmount()
     this.panel = i
     this.callbacks = []
     e.pause()
@@ -351,42 +356,7 @@ export class Interface {
         ].join(' ') +
         '</div></div>'
     }
-    if (i === 5) {
-      html =
-        '<p>' +
-        (s.mode === 'space'
-          ? 'Wähle ein Sprungziel. Drücke im Zielorbit E zur automatischen Landung.'
-          : 'Steige am Heck der reparierten Fähre ein und starte im Cockpit. Im Orbit kannst du hier den Hyperantrieb aktivieren.') +
-        '</p><div class="grid">' +
-        worlds
-          .map((q, j) =>
-            card(
-              q.name + ' <small>' + q.kind + '</small>',
-              '<div class="planet" style="background:linear-gradient(160deg,#' +
-                q.haze.toString(16) +
-                ',#' +
-                q.water.toString(16) +
-                ',#' +
-                q.stone.toString(16) +
-                ')"></div><small>' +
-                q.temp +
-                ' °C · ' +
-                q.g +
-                ' g · ' +
-                q.risk +
-                '</small><p>' +
-                q.ore.join(' · ') +
-                '</p>',
-              b(
-                j === s.p ? 'Standort' : j === 5 && s.step < 8 ? 'Archiv gesperrt' : 'Hyperraumsprung',
-                () => e.travel('space', j),
-                s.mode !== 'space' || j === s.p || (j === 5 && s.step < 8),
-              ),
-            ),
-          )
-          .join('') +
-        '</div>'
-    }
+    if (i === 5) html = this.starMenu.render(e)
     if (i === 6) {
       html =
         '<div class="flex"><b>' +
@@ -781,9 +751,13 @@ export class Interface {
     const navigation = menu.querySelector<HTMLElement>('.console-sidebar nav')
     const currentPage = navigation?.querySelector<HTMLElement>('button.active')
     if (navigation && currentPage && navigation.scrollWidth > navigation.clientWidth) {
-      navigation.scrollLeft = currentPage.offsetLeft - navigation.offsetLeft - navigation.clientWidth / 3
+      navigation.scrollLeft +=
+        currentPage.getBoundingClientRect().left -
+        navigation.getBoundingClientRect().left -
+        navigation.clientWidth / 3
     }
     this.kit.attach(menu, e)
+    this.starMenu.attach(menu, e)
     if (focused) {
       const name = focused.getAttribute('aria-label') ?? focused.textContent
       Array.from(menu.querySelectorAll<HTMLButtonElement>('button'))
