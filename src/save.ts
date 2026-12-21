@@ -1,0 +1,65 @@
+import { fresh, type Game } from './state.ts'
+import { buildings, weapons, ships } from './data.ts'
+const db = new Promise<IDBDatabase>((resolve, reject) => {
+  const req = indexedDB.open('erebus', 1)
+  req.onupgradeneeded = () => req.result.createObjectStore('slots')
+  req.onsuccess = () => resolve(req.result)
+  req.onerror = () => reject(req.error)
+}).catch(() => null)
+export type Slot = { time: number; state: Game }
+export async function slot(id: number, s?: Game): Promise<Slot | undefined> {
+  const data = s ? { time: Date.now(), state: structuredClone(s) } : null
+  const storage = await db
+  if (!storage) {
+    if (data) localStorage.setItem('erebus' + id, JSON.stringify(data))
+    return JSON.parse(localStorage.getItem('erebus' + id) || 'null')
+  }
+  return new Promise((resolve, reject) => {
+    const tx = storage.transaction('slots', data ? 'readwrite' : 'readonly'),
+      store = tx.objectStore('slots')
+    if (data) store.put(data, id)
+    const read = store.get(id)
+    tx.oncomplete = () => resolve(read.result)
+    tx.onabort = () => reject(tx.error)
+  })
+}
+export function validate(s: Game) {
+  const ok = (x: number, max: number) => Number.isInteger(x) && x >= 0 && x < max
+  const template = fresh()
+  for (const k of Object.keys(template) as (keyof Game)[]) {
+    if (
+      s[k] == null ||
+      typeof s[k] !== typeof template[k] ||
+      Array.isArray(s[k]) !== Array.isArray(template[k])
+    )
+      throw Error()
+    if (typeof template[k] === 'number' && !Number.isFinite(s[k])) throw Error()
+  }
+  if (
+    s.v !== 1 ||
+    !['land', 'space', 'cabin'].includes(s.mode) ||
+    !ok(s.p, 6) ||
+    !ok(s.gun, weapons.length) ||
+    !ok(s.ship, ships.length) ||
+    !ok(s.step, 11) ||
+    !ok(s.ending + 1, 4) ||
+    s.base.length > 500 ||
+    s.base.some(
+      (b) => !ok(b.id, buildings.length) || !Number.isFinite(b.x) || !Number.isFinite(b.z) || !ok(b.turn, 4),
+    ) ||
+    [s.guns, s.scans, s.tech, s.rep, s.visited, s.mags, s.up, s.jobs, s.skill, s.staff, s.fleet].some((a) =>
+      a.some((n) => !Number.isInteger(n)),
+    ) ||
+    s.guns.some((n) => !ok(n, 7)) ||
+    s.scans.some((n) => !ok(n, 6)) ||
+    s.mags.length !== 7 ||
+    s.rep.length !== 6 ||
+    s.jobs.length !== 6 ||
+    s.skill.length !== 4 ||
+    [s.inv, s.cargo, s.warehouse, s.taken].some((b) =>
+      Object.entries(b).some(([k, v]) => !/^([\p{L}\d]+)$/u.test(k) || !Number.isFinite(v) || v < 0),
+    )
+  )
+    throw Error()
+  return s
+}

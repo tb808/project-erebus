@@ -1,0 +1,895 @@
+import { worlds, buildings, ships, weapons, prices, factions, recipes, research, type Stock } from './data.ts'
+import { story, chapters, endings, jobs } from './story.ts'
+import {
+  settings,
+  fresh,
+  grid,
+  storage,
+  weight,
+  limit,
+  add,
+  count,
+  pay,
+  has,
+  unlock,
+  maxHull,
+  type Game,
+} from './state.ts'
+import { slot, validate, type Slot } from './save.ts'
+import type { Engine } from './engine.ts'
+export const el = (id: string) => document.getElementById(id)!
+const paths = {
+  play: 'M6 3L20 12L6 21Z',
+  save: 'M3 6h7l2 2h9v12H3zM3 6V4h7l2 2h7v2',
+  settings: 'M3 6h6m4 0h8M3 12h11m4 0h3M3 18h4m4 0h10M9 4v4h4V4zM14 10v4h4v-4zM7 16v4h4v-4z',
+  keys: 'M2 5h20v14H2zM5 9h1m3 0h1m3 0h1m3 0h1M5 12h1m3 0h1m3 0h1m3 0h1M8 16h8',
+  sound: 'M3 9h4l5-5v16l-5-5H3zM16 8q4 4 0 8m3-11q7 7 0 14',
+  mute: 'M3 9h4l5-5v16l-5-5H3zM16 9l6 6m-6 0 6-6',
+  plus: 'M12 4v16M4 12h16',
+}
+const icon = (id: keyof typeof paths) =>
+  '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linejoin="round" stroke-linecap="round" stroke-width="1.6" aria-hidden="true"><path d="' +
+  paths[id] +
+  '"/></svg>'
+const logo =
+  '<svg viewBox="0 0 64 64" fill="none" stroke="currentColor"><circle cx="32" cy="32" r="24" stroke-width="1.6"/><ellipse cx="32" cy="32" rx="34" ry="9" transform="rotate(-35 32 32)" stroke-width="2"/><path d="M17 46L32 12L46 46L32 34Z" fill="currentColor" stroke="none"/><circle cx="53" cy="17" r="3" fill="#90eaff"/></svg>'
+const card = (title: string, body: string, btn = '') =>
+  '<div class="card"><h3>' + title + '</h3>' + body + btn + '</div>'
+const row = (a: string, b: string) => '<div class="row"><div>' + a + '</div>' + b + '</div>'
+const price = (c: Stock) =>
+  Object.entries(c)
+    .map(([k, v]) => v + ' ' + k)
+    .join(' · ')
+const labels = [
+  'Pause',
+  'Inventar',
+  'Ausrüstung',
+  'Journal',
+  'Karte',
+  'Sternenkarte',
+  'Basis',
+  'Forschung',
+  'Schiff',
+  'Lexikon',
+  'Handel',
+  'Baumodus',
+  'Einstellungen',
+  'Steuerung',
+  'Spielstände',
+  'Die Entscheidung',
+  'Signal verloren',
+  'Neues Spiel',
+  'Neustart',
+  'Frachtraum',
+  'Lagerhalle',
+  'Werkstatt',
+  'Archiv',
+]
+export class Interface {
+  panel = -1
+  callbacks: (() => void)[] = []
+  slots: (Slot | undefined)[] = []
+  filter = 0
+  e: Engine
+  constructor(e: Engine) {
+    this.e = e
+    el('menu').onclick = (ev) => {
+      const b = (ev.target as HTMLElement).closest('button')
+      if (!b) return
+      e.sound.start(e.cfg.volume)
+      e.sound.play(610, 930, 0.07)
+      this.callbacks[Number(b.dataset.i)]?.()
+    }
+    const imp = el('import') as HTMLInputElement
+    imp.onchange = async () => {
+      try {
+        const file = imp.files?.[0]
+        if (!file) return
+        if (file.size > 2000000) throw Error()
+        const data = validate(JSON.parse(await file.text()))
+        await this.save(3, data)
+        this.open(14)
+        e.notify('Import in Spielstand 3')
+      } catch {
+        e.notify('Ungültige Spielstanddatei')
+      }
+      imp.value = ''
+    }
+  }
+  async init() {
+    try {
+      this.slots = await Promise.all([0, 1, 2, 3].map((i) => slot(i)))
+    } catch {
+      this.e.notify('Browser blockiert den Speicher')
+    }
+    this.home()
+  }
+  async save(i = 0, s = this.e.s) {
+    try {
+      this.slots[i] = await slot(i, s)
+      if (i) this.e.notify('Spielstand gesichert')
+    } catch {
+      this.e.notify('Speichern fehlgeschlagen')
+    }
+  }
+  home() {
+    const e = this.e
+    e.pause()
+    e.playing = false
+    this.panel = -1
+    this.callbacks = []
+    const b = this.btn.bind(this),
+      a = this.slots[0]
+    el('menu').className = 'home'
+    el('menu').innerHTML =
+      '<div class="brand"><div class="insignia">' +
+      logo +
+      ' EREBUS &nbsp; / &nbsp; SYSTEM 01</div><div class="sound">' +
+      b(
+        icon(e.cfg.volume ? 'sound' : 'mute'),
+        () => {
+          e.cfg.volume = e.cfg.volume ? 0 : 35
+          e.storeCfg()
+          this.home()
+        },
+        false,
+        '',
+        'Ton umschalten',
+      ) +
+      '</div></div>' +
+      '<div class="hero"><div class="over">PROJECT</div><h1>EREBUS</h1><div class="actions">' +
+      (a ? b(icon('play') + 'Fortsetzen', () => e.load(structuredClone(a.state))) : '') +
+      b(icon(a ? 'plus' : 'play') + 'Neues Spiel', () => (a ? this.open(18) : e.load(fresh()))) +
+      b(icon('save') + 'Spielstände', () => this.open(14)) +
+      b(icon('settings') + 'Einstellungen', () => this.open(12)) +
+      b(icon('keys') + 'Steuerung', () => this.open(13)) +
+      '</div></div><div class="foot"><span>SYSTEM ONLINE</span><span>ALPHA &nbsp; 0.8.0</span></div>'
+  }
+  btn(label: string, cb: () => void, disabled = false, css = '', aria = '') {
+    return (
+      '<button data-i="' +
+      (this.callbacks.push(cb) - 1) +
+      '" class="' +
+      css +
+      '" ' +
+      (disabled ? 'disabled' : '') +
+      (aria ? ' aria-label="' + aria + '"' : '') +
+      '>' +
+      label +
+      '</button>'
+    )
+  }
+  close() {
+    if (!this.e.playing) this.home()
+    else if (this.e.s.hp <= 0) this.open(16)
+    else this.e.resume()
+  }
+  open(i: number, keep = false): void {
+    const e = this.e,
+      s = e.s,
+      b = this.btn.bind(this),
+      go = (k: number) => () => this.open(k)
+    const scroll = keep ? document.querySelector('article')?.scrollTop || 0 : 0
+    this.panel = i
+    this.callbacks = []
+    e.pause()
+    const update = () => this.open(i, true)
+    const buy = (n: number, fn: () => void, label = n + ' CR', blocked = false) =>
+      b(
+        label,
+        () => {
+          s.credits -= n
+          fn()
+          update()
+        },
+        blocked || s.credits < n,
+      )
+    const net = grid(s),
+      online = (id: number) => s.p === 0 && s.mode === 'land' && net.online(id)
+    const w = worlds[s.p],
+      mission = story[s.step],
+      near = e.near(),
+      trade = e.canTrade()
+    const inv = s.inv
+    let html = '',
+      nav = '',
+      back = true
+    const gain = (k: string, n: number) =>
+      weight(inv) + n * (['Munition', 'Zellen'].includes(k) ? 0.02 : 0.5) <= limit(s)
+    if (i === 0) {
+      html =
+        card(
+          chapters[mission[0]],
+          '<p>' + mission[2] + '</p>',
+          b('Weiterspielen', () => this.close(), false, 'primary'),
+        ) +
+        '<div class="flex">' +
+        [14, 12, 13].map((k) => b(labels[k], go(k))).join('') +
+        b('Zur Fähre zurückkehren', () => e.rescue(false)) +
+        b('Speichern & Hauptmenü', async () => {
+          await this.save()
+          this.home()
+        }) +
+        '</div>'
+    }
+    if (i === 1 || i === 19 || i === 20) {
+      const bag = i === 19 ? s.cargo : s.warehouse,
+        capacity = i === 19 ? ships[s.ship][2] : storage(s)
+      html =
+        '<div class="flex"><b>' +
+        weight(inv).toFixed(1) +
+        ' / ' +
+        limit(s) +
+        ' kg</b>' +
+        b('Herstellen', go(21)) +
+        b('Alle', () => {
+          this.filter = 0
+          update()
+        }) +
+        b('Rohstoffe', () => {
+          this.filter = 1
+          update()
+        }) +
+        b('A–Z', () => {
+          this.filter = 2
+          update()
+        }) +
+        '</div>'
+      if (i !== 1)
+        html += '<small>' + labels[i] + ' · ' + weight(bag).toFixed(1) + ' / ' + capacity + ' kg</small>'
+      const keys = [...new Set([...Object.keys(inv), ...(i === 1 ? [] : Object.keys(bag))])]
+      if (this.filter === 2) keys.sort()
+      for (const k of keys) {
+        if (this.filter === 1 && !worlds.some((w) => w.ore.includes(k))) continue
+        const n = count(inv, k),
+          m = count(bag, k)
+        html += row(
+          k + ' <b>× ' + n + '</b>' + (i !== 1 ? ' &nbsp; Lager ' + m : ''),
+          (['Medikit', 'Sauerstoff'].includes(k)
+            ? b(
+                'Nutzen',
+                () => {
+                  e.use(k)
+                  update()
+                },
+                !n,
+              )
+            : '') +
+            (i === 1
+              ? b('Ablegen', () => {
+                  add(inv, k, -1)
+                  update()
+                })
+              : b(
+                  'Einlagern',
+                  () => {
+                    add(inv, k, -1)
+                    add(bag, k, 1)
+                    update()
+                  },
+                  !n || weight(bag) + weight({ [k]: 1 }) > capacity,
+                ) +
+                b(
+                  'Entnehmen',
+                  () => {
+                    add(inv, k, 1)
+                    add(bag, k, -1)
+                    update()
+                  },
+                  !m || !gain(k, 1),
+                )),
+        )
+      }
+    }
+    if (i === 21) {
+      html =
+        '<p>Basisrezepte stehen immer zur Verfügung. Für komplexe Teile muss die Werkstatt auf Aether Strom haben.</p>'
+      recipes.forEach(([name, n, c, id]) => {
+        html += row(
+          name + ' × ' + n + '<small>' + price(c) + '</small>',
+          b(
+            id >= 0 && !online(id) ? 'Werkstatt benötigt' : 'Herstellen',
+            () => {
+              pay(inv, c)
+              add(inv, name, n)
+              update()
+            },
+            !has(inv, c) || (id >= 0 && !online(id)) || !gain(name, n),
+          ),
+        )
+      })
+    }
+    if (i === 2) {
+      const pts = Math.floor(s.xp / 300) - s.skill.reduce((a, b) => a + b, 0)
+      html =
+        '<small>' +
+        s.xp +
+        ' XP &nbsp; / &nbsp; ' +
+        pts +
+        ' Fähigkeitspunkte</small><div class="flex">' +
+        ['Kampf', 'Technik', 'Raumfahrt', 'Erkundung']
+          .map((k, j) =>
+            b(
+              k + ' ' + s.skill[j] + ' +',
+              () => {
+                s.skill[j]++
+                update()
+              },
+              !pts || s.skill[j] >= 5,
+            ),
+          )
+          .join('') +
+        '</div><p>Schneller nachladen, mehr abbauen, schneller fliegen oder weiter scannen. Alle 300 XP erhältst du einen Punkt.</p>'
+      html += row(
+        'Raumanzug · ' +
+          (inv.Panzerung && s.armor ? 'Gepanzert' : 'Standard') +
+          (inv.Filter ? ' · Gasfilter' : ''),
+        b(
+          'Panzerung wechseln',
+          () => {
+            s.armor = !s.armor
+            update()
+          },
+          !inv.Panzerung,
+        ),
+      )
+      for (const k of s.guns)
+        html += row(
+          weapons[k][0] + '<small>' + weapons[k][1] + ' Schaden · ' + weapons[k][3] + ' Schuss</small>',
+          b(
+            k === s.gun ? 'Aktiv' : 'Ausrüsten',
+            () => {
+              s.gun = k
+              e.tool = false
+              e.refreshGun()
+              update()
+            },
+            k === s.gun,
+          ),
+        )
+      html +=
+        '<h3>Modifikationen · ' +
+        weapons[s.gun][0] +
+        '</h3><p>Am Handelsplatz oder mit aktiver Waffenwerkstatt verfügbar.</p>'
+      ;['Reflexvisier', 'Erweitertes Magazin', 'Stabiler Griff'].forEach((k, j) => {
+        const key = s.gun + 'smg'[j],
+          cost = [450, 600, 300][j]
+        html += row(
+          k,
+          s.mods.includes(key)
+            ? '<b>Montiert</b>'
+            : buy(
+                cost,
+                () => {
+                  s.mods.push(key)
+                  e.refreshGun()
+                },
+                undefined,
+                !trade && !online(5),
+              ),
+        )
+      })
+    }
+    if (i === 3) {
+      html = card(
+        chapters[mission[0]] + ' &nbsp; / &nbsp; ' + mission[2],
+        '<p>' +
+          mission[3] +
+          '</p><small>' +
+          (s.step < 10
+            ? worlds[mission[1]].name + ' · ' + mission[4] + ' CR · 150 XP'
+            : endings[s.ending]?.[1]) +
+          '</small>',
+        b('Hauptziel verfolgen', () => {
+          s.waypoint = ''
+          this.close()
+        }),
+      )
+      html +=
+        '<h3>Nebenmissionen</h3><div class="grid">' +
+        jobs
+          .map(([title, p, desc, cr, f], j) => {
+            const c: Stock = j === 3 ? { Kryokristall: 2 } : { Thermalkristall: 3 }
+            const done = [
+              s.logs.includes('0wreck'),
+              s.dead.includes('1a'),
+              s.scans.includes(2),
+              trade && s.p === 0 && has(inv, c),
+              has(inv, c),
+              s.dead.includes('5space'),
+            ][j]
+            return card(
+              title,
+              '<small>' + worlds[p].name + ' · ' + cr + ' CR</small><p>' + desc + '</p>',
+              s.jobs[j] === 2
+                ? '<b>Abgeschlossen</b>'
+                : !s.jobs[j]
+                  ? b('Annehmen', () => {
+                      s.jobs[j] = 1
+                      update()
+                    })
+                  : b(
+                      'Belohnung einlösen',
+                      () => {
+                        if (j === 3 || j === 4) pay(inv, c)
+                        s.jobs[j] = 2
+                        s.credits += cr
+                        s.rep[f] += 12
+                        s.xp += 180
+                        update()
+                      },
+                      !done,
+                    ),
+            )
+          })
+          .join('') +
+        '</div><h3>Abgeschlossene Ziele</h3>' +
+        story
+          .slice(0, s.step)
+          .map((a) => row(a[2], '<b>✓</b>'))
+          .join('')
+    }
+    if (i === 4) {
+      const pts =
+        e.world?.points.filter((q) =>
+          ['site', 'shop', 'ship', 'base', 'wreck', 'pilot', 'exit', 'cargo', 'planet', 'dock'].includes(
+            q.kind,
+          ),
+        ) || []
+      html =
+        '<div class="grid"><div class="map">' +
+        (s.mode === 'land'
+          ? pts
+              .map(
+                (q) =>
+                  '<span style="left:' +
+                  (50 + q.pos.x * 0.43) +
+                  '%;top:' +
+                  (50 + q.pos.z * 0.43) +
+                  '%">' +
+                  (q.kind === 'base' ? '▣' : '◇ ' + q.name) +
+                  '</span>',
+              )
+              .join('') +
+            '<span style="left:' +
+            (50 + s.x * 0.43) +
+            '%;top:' +
+            (50 + s.z * 0.43) +
+            '%;color:#ffbe65;font-size:24px;rotate:' +
+            -s.yaw +
+            'rad">▲</span>'
+          : '<span style="left:50%;top:50%">' + (s.mode === 'space' ? 'Orbit' : 'Borddeck') + '</span>') +
+        '</div><div><small>Navigationsziel</small>' +
+        [
+          b('Hauptmission', () => {
+            s.waypoint = ''
+            this.close()
+          }),
+          ...pts.map((q) =>
+            b(q.name, () => {
+              s.waypoint = q.id
+              this.close()
+            }),
+          ),
+          b('Sternenkarte', go(5)),
+        ].join(' ') +
+        '</div></div>'
+    }
+    if (i === 5) {
+      html =
+        '<p>' +
+        (s.mode === 'space'
+          ? 'Wähle ein Sprungziel. Drücke im Zielorbit E zur automatischen Landung.'
+          : 'Steige am Heck der reparierten Fähre ein und starte im Cockpit. Im Orbit kannst du hier den Hyperantrieb aktivieren.') +
+        '</p><div class="grid">' +
+        worlds
+          .map((q, j) =>
+            card(
+              q.name + ' <small>' + q.kind + '</small>',
+              '<div class="planet" style="background:linear-gradient(160deg,#' +
+                q.haze.toString(16) +
+                ',#' +
+                q.water.toString(16) +
+                ',#' +
+                q.stone.toString(16) +
+                ')"></div><small>' +
+                q.temp +
+                ' °C · ' +
+                q.g +
+                ' g · ' +
+                q.risk +
+                '</small><p>' +
+                q.ore.join(' · ') +
+                '</p>',
+              b(
+                j === s.p ? 'Standort' : j === 5 && s.step < 8 ? 'Archiv gesperrt' : 'Hyperraumsprung',
+                () => e.travel('space', j),
+                s.mode !== 'space' || j === s.p || (j === 5 && s.step < 8),
+              ),
+            ),
+          )
+          .join('') +
+        '</div>'
+    }
+    if (i === 6) {
+      html =
+        '<div class="flex"><b>' +
+        net.supply +
+        ' kW Ertrag</b> / ' +
+        net.demand +
+        ' kW Bedarf · ' +
+        Math.round(s.battery) +
+        ' kJ Puffer ' +
+        b('Baumodus', go(11), s.p !== 0 || s.mode !== 'land') +
+        b('Lager', go(20), !online(2)) +
+        b('Werkstatt', go(21)) +
+        '</div><p>Die Reihenfolge bestimmt die Strompriorität. Automatische Produktion alle 30 Sekunden bei freiem Lagerplatz.</p>'
+      s.base.forEach((x, j) => {
+        html += row(
+          buildings[x.id][0] +
+            ' · ' +
+            buildings[x.id][2] +
+            ' kW <small>' +
+            (net.active[j] ? 'Aktiv' : x.on ? 'Kein Strom' : 'Aus') +
+            '</small>',
+          b(
+            '↑',
+            () => {
+              s.base.splice(j, 1)
+              s.base.unshift(x)
+              e.rebuild()
+              update()
+            },
+            !j,
+          ) +
+            b(x.on ? 'Aus' : 'Ein', () => {
+              x.on = !x.on
+              update()
+            }) +
+            b(
+              'Abbauen',
+              () => {
+                s.base.splice(j, 1)
+                for (const [k, n] of Object.entries(buildings[x.id][1])) add(inv, k, n)
+                e.rebuild()
+                update()
+              },
+              s.mode !== 'land' || s.p !== 0 || (x.id === 2 && weight(s.warehouse) > storage(s) - 80),
+            ),
+        )
+      })
+      html += '<h3>Personal</h3>'
+      ;['Techniker · doppelte Ernte', 'Händlerin · verkauft Platten'].forEach(
+        (k, j) =>
+          (html += row(
+            k,
+            s.staff.includes(j)
+              ? '<b>Im Dienst</b>'
+              : buy(850, () => s.staff.push(j), '850 CR', !online(0) || !online(j ? 10 : 6)),
+          )),
+      )
+    }
+    if (i === 7) {
+      html =
+        '<p>Voraussetzung ist eine aktive Forschungsstation auf Aether. Entdeckte Technologien werden automatisch ausgerüstet.</p><div class="grid">' +
+        research
+          .map(([name, c, desc], j) =>
+            card(
+              name,
+              '<p>' + desc + '</p><small>' + price(c) + '</small>',
+              s.tech.includes(j)
+                ? '<b>Erforscht</b>'
+                : b(
+                    'Erforschen',
+                    () => {
+                      pay(inv, c)
+                      s.tech.push(j)
+                      if (j === 6) {
+                        unlock(s, 6)
+                        e.refreshGun()
+                      }
+                      update()
+                    },
+                    !online(4) || !has(inv, c),
+                  ),
+            ),
+          )
+          .join('') +
+        '</div>'
+    }
+    if (i === 8) {
+      const access = trade || s.mode === 'cabin' || near?.id === 'ship'
+      html =
+        '<p>Flottenverwaltung an der Fähre oder am Handelsposten. Hülle ' +
+        Math.ceil(s.hull) +
+        ' / ' +
+        maxHull(s) +
+        '</p>'
+      ships.forEach(
+        ([name, speed, cap, hull, cost], j) =>
+          (html += row(
+            name + '<small>' + speed + '× Schub · ' + cap + ' kg · ' + hull + ' Hülle</small>',
+            s.fleet.includes(j)
+              ? b(
+                  j === s.ship ? 'Aktiv' : 'Wechseln',
+                  () => {
+                    s.ship = j
+                    s.hull = maxHull(s)
+                    e.rebuild()
+                    update()
+                  },
+                  !access || j === s.ship || weight(s.cargo) > cap,
+                )
+              : buy(cost, () => s.fleet.push(j), undefined, !trade),
+          )),
+      )
+      ;['Hauptantrieb +40 %', 'Panzerung +70', 'Doppellaser'].forEach(
+        (k, j) =>
+          (html += row(
+            k,
+            s.up.includes(j)
+              ? '<b>Installiert</b>'
+              : buy(
+                  1100,
+                  () => {
+                    s.up.push(j)
+                    if (j === 1) s.hull += 70
+                  },
+                  undefined,
+                  !access,
+                ),
+          )),
+      )
+      html += row(
+        'Reparatur',
+        buy(100, () => (s.hull = maxHull(s)), undefined, !access || s.hull === maxHull(s)),
+      )
+      if (access) html += b('Frachtraum', go(19))
+    }
+    if (i === 9) {
+      html =
+        '<h3>Forschungslexikon</h3>' +
+        worlds
+          .map((q, j) =>
+            row(
+              q.name,
+              s.scans.includes(j)
+                ? '<b>' + q.fauna + ' · ' + q.kind + '</b>'
+                : 'Mit Q in der Nähe eines Tiers scannen',
+            ),
+          )
+          .join('') +
+        '<h3>Fraktionsruf</h3>' +
+        factions.map((f, j) => row(f, String(s.rep[j]))).join('')
+    }
+    if (i === 10) {
+      if (!trade) {
+        this.open(4)
+        return
+      }
+      const discount = Math.min(0.25, (s.rep[5] + s.rep[0]) / 300)
+      html =
+        '<div class="flex">' +
+        b('Modifikationen', go(2)) +
+        b('Flotte', go(8)) +
+        '<small>Rufrabatt ' +
+        Math.round(discount * 100) +
+        ' %</small></div>'
+      weapons.slice(1, 6).forEach(
+        ([name, , , , , , , cost], j) =>
+          (html += row(
+            name,
+            s.guns.includes(j + 1)
+              ? '<b>Im Besitz</b>'
+              : buy(
+                  Math.ceil(cost * (1 - discount)),
+                  () => {
+                    unlock(s, j + 1)
+                    e.refreshGun()
+                  },
+                  j === 4 && !s.tech.includes(3) ? 'Plasmatechnik' : undefined,
+                  j === 4 && !s.tech.includes(3),
+                ),
+          )),
+      )
+      for (const k of new Set([...Object.keys(prices), ...w.ore, ...Object.keys(inv)])) {
+        let n = k === 'Munition' || k === 'Zellen' ? 30 : 1,
+          cr = (prices[k] || 110) * n
+        html += row(
+          k + ' × ' + n + ' <small>Im Besitz ' + count(inv, k) + '</small>',
+          (prices[k] || w.ore.includes(k)
+            ? buy(
+                Math.ceil(cr * (1 - discount)),
+                () => add(inv, k, n),
+                'Kauf ' + Math.ceil(cr * (1 - discount)),
+                !gain(k, n),
+              )
+            : '') +
+            b(
+              'Verkauf ' + Math.floor(cr * 0.55),
+              () => {
+                add(inv, k, -n)
+                s.credits += Math.floor(cr * 0.55)
+                update()
+              },
+              count(inv, k) < n,
+            ),
+        )
+      }
+    }
+    if (i === 11) {
+      html =
+        '<p>Wähle ein Modul. Drehe es mit R und platziere es mit Linksklick auf freiem Boden. Rechtsklick bricht ab.</p><div class="grid">' +
+        buildings
+          .map(([name, c, watts, desc], j) =>
+            card(
+              name + ' &nbsp; <b>' + watts + ' kW</b>',
+              '<p>' + desc + '</p><small>' + price(c) + '</small>',
+              b(
+                j === 11 && !s.tech.includes(5) ? 'Fusion erforschen' : 'Platzieren',
+                () => {
+                  e.build = j
+                  this.close()
+                },
+                s.mode !== 'land' || s.p !== 0 || !has(inv, c) || (j === 11 && !s.tech.includes(5)),
+              ),
+            ),
+          )
+          .join('') +
+        '</div>'
+    }
+    if (i === 12) {
+      const options: [keyof typeof settings, string, number, number, number][] = [
+        ['volume', 'Lautstärke', 0, 100, 5],
+        ['sense', 'Mausempfindlichkeit', 20, 200, 5],
+        ['fov', 'Sichtfeld', 55, 100, 1],
+        ['quality', 'Auflösung (%)', 50, 120, 5],
+        ['shadow', 'Schatten (0–2)', 0, 2, 1],
+        ['density', 'Vegetationsdichte', 0, 100, 10],
+        ['range', 'Sichtweite', 140, 400, 10],
+        ['particles', 'Wetterpartikel', 0, 1, 1],
+        ['fps', 'FPS-Limit (0 = frei)', 0, 120, 30],
+      ]
+      html = options
+        .map(([k, n, l, h, d]) =>
+          row(
+            n,
+            '<input aria-label="' +
+              n +
+              '" type="range" data-opt="' +
+              k +
+              '" min="' +
+              l +
+              '" max="' +
+              h +
+              '" step="' +
+              d +
+              '" value="' +
+              e.cfg[k] +
+              '"><b>' +
+              e.cfg[k] +
+              '</b>',
+          ),
+        )
+        .join('')
+    }
+    if (i === 13)
+      html = [
+        ['Bewegen / Blick', 'W A S D · Maus'],
+        ['Sprinten / Ducken / Springen', 'Shift · Strg · Leertaste'],
+        ['Feuern / Zielen / Nachladen', 'Linksklick · Rechtsklick · R'],
+        ['Interagieren / Licht / Scannen', 'E · F · Q'],
+        ['Waffe / Multitool / Waffenwechsel', '1 · 2 · 3 oder Mausrad'],
+        ['Medikit / Sauerstoff / Holster', '4 · 5 · H'],
+        ['Inventar / Journal / Karte / Bauen', 'I · J · M · B'],
+        ['Rover rufen / absteigen', 'V · aktive Garage'],
+        ['Schub / Seitwärts / Boost', 'W S · A D · Shift'],
+        ['Flugassistent / Landen / Andocken', 'G · E · E nahe der Station'],
+        ['Pause / Freigabe der Maus', 'Esc · P'],
+      ]
+        .map(([k, a]) => row(k, '<kbd>' + a + '</kbd>'))
+        .join('')
+    if (i === 14) {
+      for (let j = 0; j < 4; j++) {
+        const a = this.slots[j]
+        html += row(
+          (j ? 'Spielstand ' + j : 'Automatisch') +
+            '<small>' +
+            (a ? worlds[a.state.p].name + ' · ' + new Date(a.time).toLocaleString('de-CH') : 'Leer') +
+            '</small>',
+          (j && e.playing
+            ? b('Speichern', async () => {
+                await this.save(j)
+                update()
+              })
+            : '') +
+            (a
+              ? b('Laden', () => e.load(structuredClone(a.state))) +
+                b('Export', () => {
+                  const link = document.createElement('a')
+                  link.href = URL.createObjectURL(
+                    new Blob([JSON.stringify(a.state)], { type: 'application/json' }),
+                  )
+                  link.download = 'Erebus-' + a.time + '.json'
+                  link.click()
+                  setTimeout(() => URL.revokeObjectURL(link.href), 5000)
+                })
+              : ''),
+        )
+      }
+      html += b('JSON importieren → Platz 3', () => el('import').click())
+    }
+    if (i === 15)
+      html =
+        '<p>Wer erhält die Erinnerungen?</p><div class="grid">' +
+        endings
+          .map(([name, txt], j) =>
+            card(
+              name,
+              '<p>' + txt + '</p>',
+              b('Schlüssel übergeben', () => e.finish(j)),
+            ),
+          )
+          .join('') +
+        '</div>'
+    if (i === 16) {
+      html = card(
+        'Rettungskapsel aktiv',
+        '<p>Die Bergung kostet bis zu 100 CR. Deine Ausrüstung bleibt erhalten.</p>',
+        b('An der Fähre erwachen', () => e.rescue(true)),
+      )
+      back = false
+    }
+    if (i === 18)
+      html = card(
+        'Neue Reise beginnen?',
+        '<p>Der automatische Spielstand wird ersetzt. Manuelle Spielstände bleiben erhalten.</p>',
+        b('Neues Spiel', () => e.load(fresh())),
+      )
+    if (i === 22)
+      html = card(
+        'Das Ende des Signals',
+        '<p>' + endings[s.ending][1] + '</p>',
+        b('Weiter erkunden', () => this.close()),
+      )
+    if (e.playing && ![15, 16, 22].includes(i))
+      nav =
+        '<nav>' +
+        labels
+          .slice(0, 10)
+          .map((l, j) => b(l, go(j), false, i === j ? 'active' : ''))
+          .join('') +
+        (trade ? b('Handel', go(10)) : '') +
+        '</nav>'
+    const menu = el('menu')
+    menu.className = 'overlay' + (e.playing ? '' : ' title')
+    menu.innerHTML =
+      '<div class="panel"><header><div><small>Project Erebus &nbsp; / &nbsp; ' +
+      (e.playing ? w.name : 'System 01') +
+      '</small><h2>' +
+      labels[i] +
+      '</h2></div>' +
+      (back ? b(e.playing ? 'Esc &nbsp; Schliessen' : '‹ &nbsp; Zurück', () => this.close()) : '') +
+      '</header>' +
+      nav +
+      '<article>' +
+      html +
+      '</article><footer><small>' +
+      (e.playing ? chapters[mission[0]] : 'Lokales Profil') +
+      '</small><b>' +
+      (e.playing ? s.credits.toLocaleString('de-CH') + ' CR' : 'EREBUS') +
+      '</b></footer></div>'
+    menu.querySelector('article')!.scrollTop = scroll
+    menu.querySelectorAll<HTMLInputElement>('input').forEach((inp) => {
+      inp.oninput = () => {
+        const key = inp.dataset.opt as keyof typeof settings
+        e.cfg[key] = +inp.value
+        inp.nextElementSibling!.textContent = inp.value
+        e.storeCfg()
+      }
+      inp.onchange = () => {
+        if (e.playing) e.rebuild()
+      }
+    })
+  }
+}

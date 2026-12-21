@@ -1,0 +1,1118 @@
+import * as T from 'three'
+import { World, V, dispose, type Point, type Enemy } from './world.ts'
+import {
+  settings,
+  fresh,
+  type Game,
+  count,
+  add,
+  limit,
+  weight,
+  has,
+  pay,
+  grid,
+  advance,
+  ammo,
+  mag,
+  maxShield,
+  maxHull,
+  storm,
+  daylight,
+  tickBase,
+  unlock,
+} from './state.ts'
+import { worlds, ships, weapons, buildings } from './data.ts'
+import { chapters, story } from './story.ts'
+import { gun, Parts, gray, blue, dark, orange } from './models.ts'
+import { clamp, lake } from './terrain.ts'
+import { Sound } from './audio.ts'
+import { Interface, el } from './ui.ts'
+
+const rad = Math.PI / 180
+const repair = { Eisen: 4, Kupfer: 2 }
+const keys = new Set<string>()
+export class Engine {
+  s = fresh()
+  cfg = { ...settings }
+  sound = new Sound()
+  ui = new Interface(this)
+  renderer!: T.WebGLRenderer
+  cam = new T.PerspectiveCamera(74, 1, 0.035, 780)
+  handCam = new T.PerspectiveCamera(63, 1, 0.01, 20)
+  hands = new T.Scene()
+  hand = new T.Group()
+  lamp = new T.SpotLight(0xfff4cf, 0, 55, 0.49, 0.48, 1.28)
+  blast = new T.PointLight(0xffc476, 0, 3)
+  world!: World
+  playing = false
+  paused = true
+  fallback = false
+  last = 0
+  vy = 0
+  walk = 0
+  fire = false
+  aim = false
+  cool = 0
+  hit = 0
+  kick = 0
+  hurt = 0
+  reload = 0
+  delay = 0
+  tool = false
+  holster = false
+  scan = 0
+  build = -1
+  turn = 0
+  valid = false
+  ghost?: T.Mesh
+  speed = new V()
+  auto = false
+  energy = 100
+  saveAt = 0
+  noticeTimer = 0
+  bars = 0
+  markers = 0
+  foot = 0
+  travelTime = 0
+  beams: { obj: T.Mesh; t: number }[] = []
+  constructor() {
+    try {
+      Object.assign(this.cfg, JSON.parse(localStorage.getItem('erebus-options') || '{}'))
+    } catch {}
+    this.hands.add(this.handCam, new T.HemisphereLight(0xe9faff, 0xbcc4df, 1.5), this.blast)
+    const key = new T.DirectionalLight(0xffdcac, 2.5)
+    key.position.set(2, 6, -3)
+    this.hands.add(key)
+    this.lamp.target.position.z = -1
+    this.cam.add(this.lamp, this.lamp.target)
+    this.events()
+    this.ui.init()
+    requestAnimationFrame(this.frame)
+  }
+  initGL() {
+    if (this.renderer) return true
+    try {
+      this.renderer = new T.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' })
+      this.renderer.autoClear = false
+      this.renderer.shadowMap.type = T.PCFShadowMap
+      el('game').append(this.renderer.domElement)
+      return true
+    } catch {
+      this.notify('WebGL 2 fehlt. Bitte Hardwarebeschleunigung im Browser aktivieren.')
+      return false
+    }
+  }
+  notify(txt: string) {
+    el('notice').textContent = txt
+    clearTimeout(this.noticeTimer)
+    this.noticeTimer = window.setTimeout(() => (el('notice').textContent = ''), 3450)
+  }
+  storeCfg() {
+    try {
+      localStorage.setItem('erebus-options', JSON.stringify(this.cfg))
+    } catch {}
+    this.sound.start(this.cfg.volume)
+    this.resize()
+  }
+  resize() {
+    if (!this.renderer) return
+    this.renderer.setPixelRatio(this.cfg.quality / 100)
+    this.renderer.setSize(innerWidth, innerHeight)
+    this.handCam.aspect = this.cam.aspect = innerWidth / innerHeight
+    this.cam.updateProjectionMatrix()
+    this.handCam.updateProjectionMatrix()
+  }
+  load(data: Game) {
+    if (!this.initGL()) return
+    this.s = data
+    this.playing = true
+    this.tool = this.holster = false
+    this.saveAt = data.clock
+    this.hurt = this.delay = this.travelTime = this.scan = this.cool = this.kick = 0
+    this.energy = 100
+    this.lamp.intensity = 0
+    this.rebuild()
+    this.cam.position.set(data.x, data.y + (data.mode === 'space' ? 0 : 1.74), data.z)
+    this.resume()
+    this.ui.save()
+    if (!data.clock && !data.p && !data.step) this.notify('Notlandung auf Aether · Triebwerk beschädigt')
+  }
+  rebuild() {
+    if (this.world) {
+      this.cam.removeFromParent()
+      this.world.sun.shadow.dispose()
+      dispose(this.world.scene)
+    }
+    this.world = new World(this.s, this.cfg)
+    this.world.scene.add(this.cam)
+    this.beams = []
+    this.vy = 0
+    this.speed.setScalar(0)
+    this.auto = false
+    this.ghost = undefined
+    this.build = -1
+    this.renderer.shadowMap.enabled = !!this.cfg.shadow
+    this.resize()
+    this.refreshGun()
+  }
+  refreshGun() {
+    const s = this.s
+    this.reload = 0
+    dispose(this.hand)
+    if (s.mode === 'space' || s.rover) {
+      const m = new Parts()
+      for (const j of [-1, 1]) {
+        m.box(dark, 0.79 * j, 0, -0.94, 0.07, 1.82, 0.14, 0, 0, -0.29 * j)
+        m.box(gray, 0.75 * j, -0.49, -0.88, 1.3, 0.28, 0.47, 0.28, 0, 0.18 * j)
+        m.glow(blue, 0.54 * j, -0.428, -0.63, 0.31, 0.035, 0.03)
+        if (s.rover) m.box(orange, 0.51 * j, -0.4, -0.94, 0.55, 0.12, 0.82)
+      }
+      m.box(dark, 0, -0.58, -0.88, 0.67, 0.26, 0.4, 0.42)
+      for (let j = -3; j <= 3; j++) m.glow(blue, j * 0.073, -0.44, -0.78, 0.05, 0.02, 0.01)
+      this.hand = m.done()
+    } else this.hand = gun(s.gun, s.mods.includes(s.gun + 's'), s.mods.includes(s.gun + 'm'), this.tool)
+    this.hands.add(this.hand)
+  }
+  resume() {
+    this.paused = false
+    this.ui.panel = -2
+    el('menu').hidden = true
+    el('hud').hidden = false
+    el('menu').innerHTML = ''
+    this.last = performance.now()
+    this.fallback = false
+    try {
+      this.renderer.domElement.requestPointerLock()?.catch(() => (this.fallback = true))
+    } catch {
+      this.fallback = true
+    }
+  }
+  pause() {
+    this.paused = true
+    keys.clear()
+    this.fire = this.aim = false
+    this.cancelBuild()
+    if (document.pointerLockElement) document.exitPointerLock()
+    el('hud').hidden = true
+    el('menu').hidden = false
+  }
+  cancelBuild() {
+    this.build = -1
+    if (this.ghost) {
+      dispose(this.ghost)
+      this.ghost = undefined
+    }
+  }
+  events() {
+    window.addEventListener('resize', () => this.resize())
+    window.addEventListener('pagehide', () => {
+      if (this.playing && this.s.hp > 0) this.ui.save()
+    })
+    window.addEventListener('blur', () => {
+      if (!this.paused) this.ui.open(0)
+    })
+    document.addEventListener('pointerlockchange', () => {
+      if (!document.pointerLockElement && !this.paused && !this.fallback) this.ui.open(0)
+    })
+    document.addEventListener('pointerlockerror', () => (this.fallback = true))
+    document.addEventListener('mousemove', (ev) => {
+      if (this.paused || (!document.pointerLockElement && !this.fallback)) return
+      const f = this.cfg.sense * 0.000021 * (this.aim ? 0.52 : 1)
+      this.s.yaw -= ev.movementX * f
+      this.s.pitch = clamp(this.s.pitch - ev.movementY * f, -1.5, 1.5)
+    })
+    window.addEventListener('contextmenu', (ev) => ev.preventDefault())
+    window.addEventListener('mousedown', (ev) => {
+      if (this.paused) return
+      if (this.build >= 0) {
+        if (ev.button === 0) this.place()
+        else this.cancelBuild()
+        return
+      }
+      if (ev.button === 0) {
+        this.fire = true
+        this.shoot()
+      }
+      if (ev.button === 2) this.aim = true
+    })
+    window.addEventListener('mouseup', (ev) => {
+      if (!ev.button) this.fire = false
+      if (ev.button === 2) this.aim = false
+    })
+    window.addEventListener('wheel', () => {
+      if (!this.paused && this.build < 0) this.choose(3)
+    })
+    window.addEventListener('keyup', (ev) => keys.delete(ev.code))
+    window.addEventListener('keydown', (ev) => {
+      const k = ev.code
+      if (ev.repeat) return
+      if (this.paused) {
+        if (
+          k === 'Escape' ||
+          (this.playing &&
+            ({ KeyB: 11, KeyM: this.s.mode === 'space' ? 5 : 4, KeyJ: 3, KeyI: 1 } as Record<string, number>)[
+              k
+            ] === this.ui.panel)
+        )
+          this.ui.close()
+        return
+      }
+      if (ev.ctrlKey || k === 'Space' || k === 'Tab') ev.preventDefault()
+      keys.add(k)
+      const s = this.s
+      switch (k) {
+        case 'Escape':
+        case 'KeyP':
+          this.ui.open(0)
+          break
+        case 'KeyI':
+          this.ui.open(1)
+          break
+        case 'KeyJ':
+          this.ui.open(3)
+          break
+        case 'KeyM':
+          this.ui.open(s.mode === 'space' ? 5 : 4)
+          break
+        case 'KeyB':
+          if (s.mode === 'land' && !s.p && !s.rover) this.ui.open(11)
+          else this.notify('Basisbau zu Fuss auf Aether')
+          break
+        case 'KeyE':
+          this.interact()
+          break
+        case 'KeyF':
+          this.lamp.intensity = this.lamp.intensity ? 0 : 60
+          break
+        case 'KeyR':
+          if (this.build >= 0) this.turn = (this.turn + 1) % 4
+          else this.startReload()
+          break
+        case 'KeyG':
+          if (s.mode === 'space') {
+            this.auto = !this.auto
+            this.notify('Flugassistent ' + (this.auto ? 'aktiv' : 'aus'))
+          }
+          break
+        case 'KeyQ':
+          this.pulse()
+          break
+        case 'KeyV':
+          if (s.mode === 'land' && (s.rover || grid(s).online(9))) {
+            s.rover = !s.rover
+            this.refreshGun()
+          } else this.notify('Garage ohne Strom oder nicht gebaut')
+          break
+        case 'KeyH':
+          this.holster = !this.holster
+          break
+        case 'Digit1':
+        case 'Digit2':
+        case 'Digit3':
+          this.choose(+k.slice(-1))
+          break
+        case 'Digit4':
+          this.use('Medikit')
+          break
+        case 'Digit5':
+          this.use('Sauerstoff')
+          break
+        case 'Space':
+          if (s.mode === 'land' && s.stamina > 7 && s.y <= this.world.floor(s.x, s.z, s.y) + 0.06) {
+            this.vy = 6.6
+            s.stamina -= 7
+          }
+          break
+      }
+    })
+  }
+  choose(n: number) {
+    if (this.s.mode === 'space') return
+    this.holster = false
+    this.tool = n === 2
+    const s = this.s
+    if (n === 3) s.gun = s.guns[(s.guns.indexOf(s.gun) + 1) % s.guns.length]
+    this.refreshGun()
+  }
+  use(k: string) {
+    const s = this.s,
+      attr = k === 'Medikit' ? 'hp' : 'oxygen'
+    if (s[attr] >= 100 || !s.inv[k]) return this.notify(s.inv[k] ? 'Bereits voll' : 'Kein Vorrat')
+    add(s.inv, k, -1)
+    s[attr] = Math.min(100, s[attr] + (attr === 'hp' ? 55 : 85))
+    this.sound.play()
+  }
+  near() {
+    if (!this.world) return
+    const s = this.s
+    let best: Point | undefined,
+      min = 1e4
+    for (const q of this.world.points) {
+      if (
+        !q.mesh.visible ||
+        !['ore', 'ship', 'site', 'base', 'shop', 'wreck', 'cargo', 'pilot', 'exit', 'dock'].includes(q.kind)
+      )
+        continue
+      const d = Math.hypot(q.pos.x - s.x, q.pos.z - s.z, s.mode === 'space' ? q.pos.y - s.y : 0)
+      if (
+        d < min &&
+        d <
+          ((
+            { base: 4.25, ship: 4, dock: 25, site: 3.8, ore: 3.4, pilot: 2.6, exit: 2 } as Record<
+              string,
+              number
+            >
+          )[q.kind] || 3.1)
+      ) {
+        best = q
+        min = d
+      }
+    }
+    return best
+  }
+  canTrade() {
+    const q = this.near()
+    return (
+      q?.kind === 'shop' ||
+      q?.kind === 'dock' ||
+      !!(q?.kind === 'base' && this.s.base[q.index].id === 10 && grid(this.s).active[q.index])
+    )
+  }
+  next() {
+    const cr = advance(this.s)
+    this.s.waypoint = ''
+    this.sound.play(420, 1260, 0.6)
+    this.notify('Ziel erreicht · +' + cr + ' CR · +150 XP')
+    this.ui.save()
+  }
+  finish(j: number) {
+    const s = this.s
+    s.ending = j
+    for (let k = 0; k < 3; k++) s.rep[k] += j === k ? 65 : -15
+    if (j === 1) s.credits += 5000
+    if (j === 2) {
+      unlock(s, 6)
+      this.refreshGun()
+    }
+    this.next()
+    this.ui.open(22)
+  }
+  interact() {
+    const s = this.s,
+      q = this.near()
+    if (s.rover) {
+      s.rover = false
+      this.refreshGun()
+      return
+    }
+    if (s.mode === 'space' && !q) return this.travel('land', s.p)
+    if (!q) return this.notify('Näher an das Ziel gehen · Q zum Scannen')
+    this.sound.play()
+    if (q.id === s.waypoint) s.waypoint = ''
+    switch (q.kind) {
+      case 'ore': {
+        const n = (q.index === 0 ? 4 : 3) + s.skill[1] + Number(this.tool)
+        if (weight(s.inv) + n * 0.5 > limit(s)) return this.notify('Rucksack voll · I')
+        s.taken[q.id] = s.clock + 110
+        q.mesh.visible = false
+        add(s.inv, q.name, n)
+        s.xp += 10
+        this.notify('+' + n + ' ' + q.name)
+        if (s.step === 1 && has(s.inv, repair)) this.next()
+        break
+      }
+      case 'ship':
+        if (s.step < 2) return this.notify(story[s.step][2])
+        if (s.step === 2) {
+          if (!pay(s.inv, repair)) return this.notify('Reparatur benötigt 4 Eisen und 2 Kupfer')
+          this.next()
+        } else this.travel('cabin', s.p)
+        break
+      case 'pilot':
+        this.travel('space', s.p)
+        break
+      case 'exit':
+        this.travel('land', s.p)
+        break
+      case 'cargo':
+        this.ui.open(19)
+        break
+      case 'dock':
+      case 'shop':
+        this.ui.open(10)
+        break
+      case 'wreck':
+        if (!s.logs.includes(s.p + 'wreck')) {
+          s.logs.push(s.p + 'wreck')
+          s.credits += 300
+          add(s.inv, 'Munition', 45)
+          this.notify('Flugschreiber geborgen · +300 CR · +45 Schuss')
+        } else this.notify('Wrack bereits geborgen')
+        break
+      case 'site':
+        if (s.step === 4 && s.p === 1 && !s.dead.includes('1a'))
+          return this.notify('Der Wüstenjäger trägt die Zugangskarte')
+        if (s.step === 5 && s.p === 2 && !s.scans.includes(2))
+          return this.notify('Scanne zuerst einen Nachtsegler mit Q')
+        if (s.step === 7 && s.p === 4 && !pay(s.inv, { Thermalkristall: 1 }))
+          return this.notify('Reaktor leer · 1 Thermalkristall benötigt')
+        if (s.step === 9 && s.p === 5) this.ui.open(15)
+        else if (s.step >= 3 && s.step < 8 && s.p === story[s.step][1]) {
+          s.logs.push(s.p + 'site')
+          this.next()
+          this.ui.open(3)
+        } else
+          this.notify(
+            s.step === 8 && s.p === 5
+              ? 'Sicherheitssperre · Wächter aktiv'
+              : 'Keine neuen Daten · Journal mit J',
+          )
+        break
+      case 'base': {
+        const id = s.base[q.index].id
+        if (!grid(s).active[q.index]) return this.ui.open(6)
+        if (id === 0) {
+          s.hp = s.oxygen = 100
+          this.notify('Lebenserhaltung · vollständig erholt')
+        } else this.ui.open(({ 2: 20, 3: 21, 4: 7, 5: 2, 9: 6, 10: 10 } as Record<number, number>)[id] || 6)
+      }
+    }
+  }
+  travel(mode: Game['mode'], p: number) {
+    const s = this.s,
+      from = s.mode
+    s.waypoint = ''
+    s.p = p
+    s.mode = mode
+    s.rover = false
+    s.y = s.pitch = s.yaw = 0
+    this.aim = this.fire = false
+    this.holster = this.tool = false
+    s.x = mode === 'land' ? -7.3 : 0
+    s.z = mode === 'land' ? 12.8 : mode === 'cabin' ? 2.6 : 0
+    if (mode === 'land') s.yaw = -0.52
+    if (mode === 'land' && !s.visited.includes(p)) {
+      s.visited.push(p)
+      s.xp += 90
+    }
+    if (mode !== 'land') s.oxygen = 100
+    this.rebuild()
+    this.travelTime = 1
+    this.sound.play(95, 480, 1.6, 0.25, true)
+    if (this.paused) this.resume()
+    this.ui.save()
+    this.notify(
+      (mode === 'space'
+        ? (from === 'space' ? 'Hyperraumsprung' : 'Start') + ' · Orbit '
+        : mode === 'land'
+          ? 'Landestelle · '
+          : 'Borddeck · ') + worlds[p].name,
+    )
+  }
+  rescue(died: boolean) {
+    const s = this.s
+    if (died) {
+      s.credits = Math.max(0, s.credits - 100)
+      s.hull = maxHull(s)
+      s.hp = 100
+      s.shield = maxShield(s)
+      add(s.inv, 'Munition', 24)
+    }
+    s.oxygen = 100
+    this.travel('land', s.p)
+  }
+  pulse() {
+    const s = this.s
+    this.scan = 7
+    this.sound.play(1320, 220, 0.87)
+    for (const q of this.world.points)
+      if (
+        q.kind === 'animal' &&
+        q.pos.distanceTo(this.cam.position) < 25 + 6 * s.skill[3] &&
+        !s.scans.includes(s.p)
+      ) {
+        s.scans.push(s.p)
+        s.xp += 100
+        s.rep[2] += 5
+        this.notify('Lexikon · ' + q.name + ' · +100 XP')
+        return
+      }
+    this.notify('Scanner aktiv · Signale markiert')
+  }
+  preview() {
+    if (!this.ghost) {
+      this.ghost = new T.Mesh(
+        new T.BoxGeometry(5.95, 3.5, 5.95),
+        new T.MeshBasicMaterial({ transparent: true, opacity: 0.27, depthWrite: false }),
+      )
+      const shape = new T.LineSegments(
+        new T.EdgesGeometry(this.ghost.geometry),
+        new T.LineBasicMaterial({ color: blue, transparent: true, opacity: 0.85 }),
+      )
+      this.ghost.add(shape)
+      const doors = new Parts()
+      for (const dir of [-1, 1]) doors.glow(blue, 0, -0.42, 3 * dir, 1.78, 2.54, 0.025)
+      if (![1, 6, 7, 12].includes(this.build)) this.ghost.add(doors.done())
+      this.world.scene.add(this.ghost)
+    }
+    const s = this.s,
+      d = clamp(10 + s.pitch * 5, 6, 14)
+    const x = 6 * Math.round((s.x - Math.sin(s.yaw) * d) / 6),
+      z = 6 * Math.round((s.z - Math.cos(s.yaw) * d) / 6)
+    this.valid = this.world.canBuild(x, z) && Math.hypot(x - s.x, z - s.z) > 4.25
+    this.ghost.rotation.y = (this.turn * Math.PI) / 2
+    this.ghost.position.set(x, this.world.ground(x, z) + 1.75, z)
+    ;(this.ghost.material as T.MeshBasicMaterial).color.set(this.valid ? 0x47eeff : 0xff4141)
+  }
+  place() {
+    if (!this.valid || !this.ghost || !pay(this.s.inv, buildings[this.build][1]))
+      return this.notify('Fläche blockiert · versuche es weiter rechts')
+    const { x, z } = this.ghost.position,
+      s = this.s,
+      id = this.build
+    s.base.push({ x, z, id, turn: this.turn, on: true })
+    this.world.room(x, z, id, this.turn, s.base.length - 1)
+    this.cancelBuild()
+    this.sound.play(75, 210, 0.47, 0.3, true)
+    if (!s.step && !id) this.next()
+    else this.ui.save()
+  }
+  startReload() {
+    const s = this.s
+    if (s.mode === 'space' || this.tool || this.reload || s.mags[s.gun] >= mag(s)) return
+    if (!s.inv[ammo(s)]) return this.notify('Keine Reserve · Munition unter I herstellen')
+    this.reload = weapons[s.gun][4] / (1 + s.skill[0] * 0.14)
+    this.sound.play(130, 400, 0.24, 0.17, true)
+  }
+  beam(from: T.Vector3, to: T.Vector3, color: number) {
+    const ray = new T.Mesh(
+      new T.CylinderGeometry(0.019, 0.019, from.distanceTo(to), 5),
+      new T.MeshBasicMaterial({ color }),
+    )
+    ray.position.lerpVectors(from, to, 0.5)
+    ray.quaternion.setFromUnitVectors(new V(0, 1, 0), to.clone().sub(from).normalize())
+    this.world.scene.add(ray)
+    this.beams.push({ obj: ray, t: 0.1 })
+  }
+  shoot() {
+    const s = this.s,
+      space = s.mode === 'space'
+    if (this.cool > 0 || this.reload || s.mode === 'cabin' || this.build >= 0 || s.rover) return
+    if (!space && (this.holster || this.tool)) {
+      this.fire = false
+      if (this.tool) this.interact()
+      return
+    }
+    const [, power, rate, , , range, spread] = weapons[s.gun]
+    if (!space && !s.mags[s.gun]) {
+      this.startReload()
+      this.fire = false
+      return
+    }
+    if (!space) s.mags[s.gun]--
+    this.cool = space ? 0.16 : rate
+    this.kick = 1
+    if (!space && [0, 3, 4].includes(s.gun)) this.fire = false
+    this.sound.play(space || s.gun >= 5 ? 520 : 154, 38, 0.31, 0.44, true)
+    const origin = this.cam.position
+    this.cam.updateMatrixWorld()
+    for (let n = 0; n < (s.gun === 3 && !space ? 8 : 1); n++) {
+      const f = space ? 0.001 : spread * (this.aim ? 0.39 : 1)
+      const dir = new V((Math.random() - 0.5) * f * 2, (Math.random() - 0.5) * f * 2, -1)
+        .normalize()
+        .applyQuaternion(this.cam.quaternion)
+      const ray = new T.Ray(origin, dir)
+      let distance = space ? 240 : range,
+        enemy: Enemy | undefined,
+        crit = false
+      for (const q of this.world.enemies) {
+        if (q.hp <= 0) continue
+        if (q.pos.distanceTo(origin) < 42) q.alert = 7
+        const mid = q.pos.clone()
+        if (q.kind === 'pirate' || q.kind === 'beast') mid.y += 1.15
+        const d = mid.distanceTo(origin)
+        const r = q.kind === 'fighter' ? 5 : q.kind === 'boss' ? 2 : q.kind === 'pirate' ? 0.72 : 0.91
+        if (d > distance || ray.distanceToPoint(mid) > r || !this.world.clear(origin, mid)) continue
+        enemy = q
+        distance = d
+        crit = ray.distanceToPoint(mid) < r * 0.37
+      }
+      const start = new V(space ? 0.64 : 0.18, space ? -0.39 : -0.14, -0.52)
+        .applyQuaternion(this.cam.quaternion)
+        .add(origin)
+      this.beam(start, ray.at(distance, new V()), space || s.gun >= 5 ? blue : 0xffdf83)
+      if (enemy) {
+        this.hit = 0.17
+        enemy.hp -=
+          (space ? (s.up.includes(2) ? 52 : 26) * (s.ship === 3 ? 1.6 : 1) : power) * (crit ? 1.6 : 1)
+        enemy.alert = 10
+        if (enemy.hp <= 0) {
+          enemy.mesh.visible = false
+          s.dead.push(enemy.id)
+          s.xp += 80
+          s.credits += 150
+          if (!space) add(s.inv, 'Munition', 15)
+          if (enemy.kind === 'pirate') {
+            s.rep[3] += 4
+            s.rep[4] -= 3
+          }
+          this.notify(enemy.name + ' · +150 CR · +80 XP')
+          if (enemy.id === 'warden' && s.step === 8) this.next()
+        }
+      }
+    }
+    if (!space) s.pitch += 0.009 * (s.gun === 3 ? 3 : 1) * (s.mods.includes(s.gun + 'g') ? 0.4 : 1)
+  }
+  damage(n: number, environment = false) {
+    const s = this.s
+    if (s.mode === 'space') {
+      s.hull = Math.max(0, s.hull - n)
+      if (!s.hull) s.hp = 0
+    } else {
+      n *= s.armor && s.inv.Panzerung ? 0.64 : 1
+      const absorb = environment ? 0 : Math.min(s.shield, n)
+      s.shield -= absorb
+      s.hp = Math.max(0, s.hp - n + absorb)
+    }
+    if (!environment) {
+      this.hurt = 1
+      this.delay = 6
+      this.sound.play(84, 30, 0.29, 0.35, true)
+    } else this.hurt = Math.max(0.25, this.hurt)
+  }
+  ai(q: Enemy, dt: number) {
+    if (q.hp <= 0) return
+    const s = this.s,
+      t = s.clock,
+      player = this.cam.position,
+      dir = player.clone().sub(q.pos),
+      d = dir.length()
+    const boss = q.kind === 'boss',
+      air = q.kind === 'drone' || boss,
+      space = q.kind === 'fighter',
+      beast = q.kind === 'beast'
+    const line = this.world.clear(q.pos.clone().add(new V(0, air ? 0 : 1, 0)), player)
+    if (d < (space ? 87 : boss ? 39 : daylight(s) > 0 ? 23 : 30) && line) q.alert = 5
+    q.alert -= dt
+    q.cool -= dt
+    if (space) {
+      q.pos.x = Math.sin(t * 0.28) * 32
+      q.pos.z = -70 + Math.cos(t * 0.28) * 18
+      q.pos.y = Math.cos(t * 0.55) * 7
+      q.mesh.lookAt(player)
+    } else {
+      const chase = q.alert > 0
+      const v = chase
+        ? dir
+        : q.home
+            .clone()
+            .sub(q.pos)
+            .add(new V(Math.cos(t * 0.51 + q.phase) * 4, 0, Math.sin(t * 0.51 + q.phase) * 4))
+      const angle = Math.atan2(v.x, v.z)
+      q.mesh.rotation.y = angle
+      const speed = chase ? (beast ? 5 : boss ? 2.55 : 2.22) : 1.1
+      const close = beast ? 1.65 : 9
+      const go = chase ? (d > close ? 1 : beast ? 0 : -0.45) : 1
+      const side = chase && !beast ? Math.cos(t * 1.4 + q.phase) * 0.88 : 0
+      const dx = (Math.sin(angle) * go + Math.cos(angle) * side) * speed * dt,
+        dz = (Math.cos(angle) * go - Math.sin(angle) * side) * speed * dt
+      if (!this.world.solid(q.pos.x + dx, q.pos.z, q.pos.y)) q.pos.x += dx
+      if (!this.world.solid(q.pos.x, q.pos.z + dz, q.pos.y)) q.pos.z += dz
+      q.pos.y =
+        this.world.ground(q.pos.x, q.pos.z) +
+        (air ? (boss ? 3 : 1.97) + Math.sin(t * 2) * 0.37 : 0.06 * Math.sin(t * 9))
+    }
+    if (q.alert > 0 && line && d < (space ? 110 : beast ? 2.5 : 38) && q.cool < 0) {
+      const salvo = boss && q.hp < q.max * 0.57
+      q.cool = salvo ? 0.6 : space ? 2.7 : 1.7 + Math.random() * 0.52
+      const miss = Math.random() < (keys.has('ShiftLeft') ? 0.46 : 0.19)
+      const target = player.clone().add(new V(miss ? 1.92 : 0.23, -0.2, -0.35))
+      if (!beast) this.beam(q.pos.clone().add(new V(0, air ? 0 : 1.22, 0)), target, 0xff4831)
+      if (!miss) this.damage(space ? 9 : boss ? 13 : 6 + s.p)
+    }
+  }
+  move(dt: number) {
+    const s = this.s,
+      k = (a: string) => +keys.has(a)
+    let x = k('KeyD') - k('KeyA'),
+      z = k('KeyS') - k('KeyW')
+    const moving = !!(x || z),
+      running = !!(k('ShiftLeft') || k('ShiftRight')),
+      crouch = k('ControlLeft')
+    this.cam.rotation.set(s.pitch, s.yaw, 0, 'YXZ')
+    if (s.mode === 'space') {
+      if (moving) this.auto = false
+      const boost = running && this.energy > 1
+      this.energy = clamp(this.energy + dt * (boost ? -18 : 9), 0, 100)
+      let dir = new V(x, 0, z).applyQuaternion(this.cam.quaternion).normalize()
+      const pos = new V(s.x, s.y, s.z)
+      if (this.auto) {
+        dir = new V(-85, 9, -88).sub(pos)
+        if (dir.length() < 21) {
+          this.auto = false
+          dir.setScalar(0)
+          this.speed.setScalar(0)
+        }
+        dir.normalize()
+      }
+      this.speed.lerp(
+        dir.multiplyScalar(
+          ships[s.ship][1] * (boost ? 68 : 26) * (s.up.includes(0) ? 1.4 : 1) * (1 + s.skill[2] * 0.1),
+        ),
+        dt * 3.5,
+      )
+      pos.addScaledVector(this.speed, dt).clampLength(0, 167)
+      s.x = pos.x
+      s.y = pos.y
+      s.z = pos.z
+      this.cam.position.copy(pos)
+      return
+    }
+    const land = s.mode === 'land',
+      swim = land && lake(s.x, s.z) < 22 && s.p !== 3 && s.y < -1.45
+    const fast = running && s.stamina > 1 && moving && !crouch
+    const speed =
+      (s.rover ? 15 : swim ? 3.2 : crouch ? 2 : fast ? 8 : 4.65) * (weight(s.inv) > limit(s) ? 0.55 : 1)
+    s.stamina = clamp(s.stamina + dt * (fast && !s.rover ? -6.6 : 10), 0, 100)
+    const delta = new V(x, 0, z)
+      .normalize()
+      .applyAxisAngle(new V(0, 1, 0), s.yaw)
+      .multiplyScalar(speed * dt)
+    if (!this.world.solid(s.x + delta.x, s.z, s.y)) s.x += delta.x
+    if (!this.world.solid(s.x, s.z + delta.z, s.y)) s.z += delta.z
+    s.x = clamp(s.x, land ? -108 : -1.88, land ? 108 : 1.88)
+    s.z = clamp(s.z, land ? -108 : -3.36, land ? 108 : 4.41)
+    const floor = this.world.floor(s.x, s.z, s.y)
+    this.vy -= dt * 16 * worlds[s.p].g
+    s.y += this.vy * dt
+    const level =
+      swim || (land && s.p === 3 && lake(s.x, s.z) < 23) ? Math.max(floor, s.p === 3 ? -1.56 : -2.87) : floor
+    if (s.y <= level) {
+      s.y = level
+      this.vy = 0
+    }
+    if (moving) {
+      this.walk += speed * dt * 2.2
+      if (this.foot < this.walk && !s.rover && !this.vy) {
+        this.sound.play(82, 45, 0.16, 0.08, true)
+        this.foot = this.walk + 3.9
+      }
+    }
+    this.cam.position.set(
+      s.x,
+      s.y + (s.rover ? 1.46 : crouch ? 1.07 : 1.74) + (moving && !s.rover ? 0.034 * Math.sin(this.walk) : 0),
+      s.z,
+    )
+    if (land) {
+      const hazard = (s.p === 3 && !s.tech.includes(1)) || (s.p === 4 && !s.tech.includes(2))
+      const sealed =
+        s.rover ||
+        this.world.points.some(
+          (q) => ['ship', 'base', 'shop'].includes(q.kind) && q.pos.distanceTo(this.cam.position) < 5,
+        )
+      s.oxygen = clamp(s.oxygen + dt * (sealed || s.p === 0 || s.p === 2 ? 17 : -0.66), 0, 100)
+      if (!sealed) {
+        if (hazard) this.damage(1.19 * dt, true)
+        if (!s.oxygen) this.damage(4 * dt, true)
+        if (s.p === 2 && !s.inv.Filter && (storm(s) || swim)) this.damage(1.2 * dt, true)
+        if (s.p === 4 && swim) this.damage(14 * dt, true)
+      }
+    }
+  }
+  update(dt: number) {
+    const s = this.s
+    s.clock += dt
+    tickBase(s, dt)
+    this.hit -= dt
+    this.delay -= dt
+    this.scan -= dt
+    this.cool -= dt
+    this.kick = Math.max(0, this.kick - dt * 6)
+    this.hurt = Math.max(0, this.hurt - dt * 2.3)
+    this.travelTime = Math.max(0, this.travelTime - dt * 1.3)
+    if (this.delay < 0) s.shield = Math.min(maxShield(s), s.shield + dt * 5)
+    if (this.reload > 0) {
+      this.reload -= dt
+      if (this.reload <= 0) {
+        const a = ammo(s),
+          n = Math.min(mag(s) - s.mags[s.gun], count(s.inv, a))
+        add(s.inv, a, -n)
+        s.mags[s.gun] += n
+        this.reload = 0
+      }
+    }
+    if (s.step === 1 && has(s.inv, repair)) this.next()
+    this.move(dt)
+    this.world.update(this.cam.position, dt)
+    if (this.build >= 0) this.preview()
+    if (this.fire) this.shoot()
+    for (const q of this.world.enemies) this.ai(q, dt)
+    this.beams = this.beams.filter((b) => {
+      b.t -= dt
+      if (b.t > 0) return true
+      dispose(b.obj)
+      return false
+    })
+    if (s.hp <= 0) {
+      this.ui.open(16)
+      return
+    }
+    if (s.clock - this.saveAt > 22) {
+      this.ui.save()
+      this.saveAt = s.clock
+    }
+    const vehicle = s.mode === 'space' || s.rover
+    if (!vehicle) {
+      const zoom = this.aim && !this.tool
+      const scoped = s.mods.includes(s.gun + 's') || s.gun === 4
+      this.hand.position.set(
+        zoom ? 0 : 0.202 + Math.sin(this.walk * 0.5) * 0.007,
+        zoom
+          ? scoped
+            ? -0.134
+            : -0.086
+          : -0.185 + Math.sin(s.clock * 2) * 0.003 + Math.cos(this.walk) * 0.006,
+        -0.438 + this.kick * 0.043,
+      )
+      this.hand.rotation.set(this.kick * 0.094 - this.reload * 0.39, zoom ? 0 : 0.078, this.reload ? -0.6 : 0)
+      this.hand.visible = !this.holster && this.build < 0 && s.mode === 'land'
+    }
+    this.blast.intensity = this.kick * 0.59
+    this.blast.position.set(0.21, 0.01, -0.73)
+    this.cam.fov = T.MathUtils.lerp(
+      this.cam.fov,
+      this.cfg.fov * (this.aim ? (s.gun === 4 ? 0.29 : s.mods.includes(s.gun + 's') ? 0.56 : 0.73) : 1) +
+        this.travelTime * 26,
+      dt * 10,
+    )
+    this.cam.updateProjectionMatrix()
+    this.cam.updateMatrixWorld()
+    this.hud()
+  }
+  frame = (t: number) => {
+    requestAnimationFrame(this.frame)
+    if (this.paused || (this.cfg.fps && t - this.last < 1000 / this.cfg.fps - 1)) return
+    const dt = Math.min(0.062, (t - this.last) / 1000)
+    this.last = t
+    this.update(dt)
+    const r = this.renderer
+    r.clear()
+    r.render(this.world.scene, this.cam)
+    r.clearDepth()
+    r.render(this.hands, this.handCam)
+  }
+  hud() {
+    const s = this.s,
+      space = s.mode === 'space',
+      w = worlds[s.p],
+      q = this.near(),
+      storyNow = story[s.step],
+      points = this.world.points
+    const compass = ((Math.round(-s.yaw / rad) % 360) + 360) % 360
+    const bar = (n: number, c: string) =>
+      '<div class="bar"><i style="width:' + clamp(n, 0, 100) + '%;background:' + c + '"></i></div>'
+    const set = (key: string, msg: string) => {
+      const tag = el(key)
+      if (tag.innerHTML !== msg) tag.innerHTML = msg
+    }
+    set(
+      'compass',
+      '· ┆ · &nbsp; ' +
+        ['N', 'NO', 'O', 'SO', 'S', 'SW', 'W', 'NW', 'N'][Math.round(compass / 45)] +
+        ' &nbsp; ' +
+        String(compass).padStart(3, '0') +
+        '° &nbsp; · ┆ ·',
+    )
+    let title = storyNow[2]
+    if (s.step === 4 && s.dead.includes('1a')) title = 'Berge das Logbuch der Mine'
+    if (s.step === 5 && s.scans.includes(2)) title = 'Sichere die Gewebeprobe im Biolabor'
+    if (s.step === 7 && s.inv.Thermalkristall) title = 'Aktiviere das Kraftwerk'
+    if (s.step === 1 || (s.step === 2 && !has(s.inv, repair)))
+      title =
+        'Eisen ' +
+        Math.min(4, count(s.inv, 'Eisen')) +
+        '/4 &nbsp; · &nbsp; Kupfer ' +
+        Math.min(2, count(s.inv, 'Kupfer')) +
+        '/2'
+    if (s.step > 2 && s.step < 10 && s.p !== storyNow[1]) title = 'Reise nach ' + worlds[storyNow[1]].name
+    if (space) title = 'M · Ziel wählen &nbsp; / &nbsp; E · Landen'
+    if (s.mode === 'cabin') title = 'Starte am Cockpit mit E'
+    set('objective', '<small>' + chapters[storyNow[0]] + '</small>' + title)
+    const warning =
+      Math.abs(s.x) > 104 || Math.abs(s.z) > 104
+        ? 'Gebietsgrenze'
+        : s.p === 3 && !s.tech.includes(1)
+          ? 'Kälte'
+          : s.p === 4 && !s.tech.includes(2)
+            ? 'Hitze'
+            : s.oxygen < 25
+              ? 'Sauerstoff niedrig'
+              : ''
+    set(
+      'place',
+      w.name +
+        ' &nbsp; ' +
+        (space
+          ? 'Orbit'
+          : s.mode === 'cabin'
+            ? 'Borddeck'
+            : Math.round(w.temp - 5 + daylight(s) * 7) +
+              ' °C<br>' +
+              (storm(s) ? w.weather : daylight(s) > 0 ? 'Klar' : 'Nacht') +
+              (warning ? ' · <em>' + warning + '</em>' : '')),
+    )
+    set(
+      'vitals',
+      space
+        ? 'Hülle ' +
+            Math.ceil(s.hull) +
+            bar((100 * s.hull) / maxHull(s), '#91e2ff') +
+            'Boost' +
+            bar(this.energy, '#ffb860')
+        : '<small>Vital ' +
+            Math.ceil(s.hp) +
+            ' &nbsp; Schild ' +
+            Math.ceil(s.shield) +
+            '</small>' +
+            bar((s.shield / maxShield(s)) * 100, '#82d4ff') +
+            bar(s.hp, '#79e9c4') +
+            bar(s.stamina, '#fcbb6d') +
+            (s.oxygen < 99 ? 'O₂ ' + Math.ceil(s.oxygen) + ' %' : ''),
+    )
+    set(
+      'weapon',
+      s.mode === 'cabin'
+        ? ships[s.ship][0]
+        : space
+          ? ships[s.ship][0] + '<br><strong>' + Math.round(this.speed.length()) + '</strong> m/s'
+          : s.rover
+            ? 'Rover · V'
+            : this.tool
+              ? 'Multitool'
+              : this.holster
+                ? 'Holster'
+                : this.build >= 0
+                  ? buildings[this.build][0]
+                  : '<small>' +
+                    weapons[s.gun][0] +
+                    '</small>' +
+                    (this.reload
+                      ? 'Nachladen …'
+                      : '<strong>' + s.mags[s.gun] + '</strong> / ' + count(s.inv, ammo(s))),
+    )
+    const action: Record<string, string> = {
+      ship: s.step < 3 ? 'Fähre reparieren' : 'Einsteigen',
+      exit: 'Aussteigen',
+      pilot: 'Triebwerke starten',
+      shop: 'Handeln',
+      site: 'Terminal öffnen',
+      ore: 'Abbauen',
+      dock: 'Andocken',
+      base: 'Benutzen',
+      cargo: 'Öffnen',
+      wreck: 'Bergen',
+    }
+    set(
+      'prompt',
+      this.build >= 0
+        ? (this.valid ? 'Linksklick · Bauen' : '<em>Fläche blockiert</em>') +
+            ' &nbsp; R · Drehen &nbsp; Rechtsklick · Abbrechen'
+        : s.rover
+          ? 'V · Aussteigen'
+          : q
+            ? '<kbd>E</kbd> ' + q.name + ' &nbsp; / &nbsp; ' + action[q.kind]
+            : space
+              ? '<kbd>E</kbd> Auf ' + w.name + ' landen'
+              : '',
+    )
+    set(
+      'tips',
+      space
+        ? 'WASD Schub　 Shift Boost　 G Station　 M Sternenkarte　 E Landen'
+        : 'E Interaktion　 Q Scan　 I Inventar　 J Journal　 M Karte　 B Bauen　 Esc Pause',
+    )
+    set('reticle', this.hit > 0 ? '<em>×</em>' : this.aim ? '·' : '+')
+    el('damage').style.opacity = String(this.hurt)
+    el('flash').style.opacity = String(this.travelTime)
+    let target = s.waypoint
+    if (!target && s.step < 10)
+      target = space
+        ? 'planet'
+        : s.mode === 'cabin'
+          ? 'pilot'
+          : s.p !== storyNow[1] || s.step === 2
+            ? 'ship'
+            : s.step === 8
+              ? 'warden'
+              : s.step >= 3
+                ? 'site'
+                : ''
+    if (!s.waypoint && s.mode === 'land' && s.p === storyNow[1]) {
+      if (s.step === 4 && !s.dead.includes('1a')) target = '1a'
+      if (s.step === 5 && !s.scans.includes(2)) target = 'animal0'
+      if (s.step === 7 && !s.inv.Thermalkristall)
+        target = points.find((q) => q.kind === 'ore' && q.index === 0 && q.mesh.visible)?.id || 'site'
+    }
+    let marks = ''
+    const occupied: { x: number; y: number }[] = []
+    const mark = (v: T.Vector3, name: string, color: string, pin = false) => {
+      const d = Math.round(this.cam.position.distanceTo(v))
+      const pt = v.clone().project(this.cam)
+      if (pt.z > 1 || pt.z < -1 || Math.abs(pt.x) > 0.9 || Math.abs(pt.y) > 0.83) {
+        if (!pin) return
+        pt.x = (pt.z > 1 ? -1 : 1) * (pt.x > 0 ? 0.82 : -0.82)
+        pt.y = 0
+      }
+      const x = ((pt.x + 1) * innerWidth) / 2,
+        y = ((1 - pt.y) * innerHeight) / 2
+      if (!pin && occupied.some((o) => Math.abs(o.x - x) < 150 && Math.abs(o.y - y) < 37)) return
+      occupied.push({ x, y })
+      marks +=
+        '<div style="left:' +
+        x +
+        'px;top:' +
+        y +
+        'px;color:' +
+        color +
+        '">' +
+        name +
+        ' · ' +
+        d +
+        ' m<i></i></div>'
+    }
+    const ordered = points
+      .filter((p) => p.mesh.visible)
+      .sort(
+        (a, b) =>
+          Number(b.id === target) - Number(a.id === target) ||
+          a.pos.distanceToSquared(this.cam.position) - b.pos.distanceToSquared(this.cam.position),
+      )
+    for (const p of ordered) {
+      const d = this.cam.position.distanceTo(p.pos),
+        pin = p.id === target
+      const ore =
+        p.kind === 'ore' &&
+        (((s.step === 1 || s.step === 2) &&
+          d < 22 &&
+          ((p.index === 0 && count(s.inv, 'Eisen') < 4) || (p.index === 1 && count(s.inv, 'Kupfer') < 2))) ||
+          d < 7)
+      const enemy = this.world.enemies.find((a) => a.id === p.id)
+      const important = ['ship', 'dock', 'pilot', 'exit', 'cargo', 'shop'].includes(p.kind)
+      if (
+        pin ||
+        ore ||
+        important ||
+        (enemy && enemy.alert > 0) ||
+        (this.scan > 0 && d < 49 + s.skill[3] * 8)
+      ) {
+        mark(
+          p.pos.clone().add(new V(0, enemy ? (enemy.kind === 'fighter' ? 5 : 2.6) : 2, 0)),
+          p.name + (enemy ? ' ' + Math.ceil((enemy.hp / enemy.max) * 100) + '%' : ''),
+          enemy ? '#ff937c' : pin ? '#ffcb70' : '#a6eeff',
+          pin,
+        )
+      }
+    }
+    set('marks', marks)
+  }
+}
