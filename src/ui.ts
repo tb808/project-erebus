@@ -17,6 +17,7 @@ import {
 } from './state.ts'
 import { slot, validate, type Slot } from './save.ts'
 import type { Engine } from './engine.ts'
+import { KitMenu } from './kit-menu.ts'
 export const el = (id: string) => document.getElementById(id)!
 const paths = {
   play: 'M6 3L20 12L6 21Z',
@@ -69,13 +70,13 @@ export class Interface {
   panel = -1
   callbacks: (() => void)[] = []
   slots: (Slot | undefined)[] = []
-  filter = 0
+  kit = new KitMenu()
   e: Engine
   constructor(e: Engine) {
     this.e = e
     el('menu').onclick = (ev) => {
       const b = (ev.target as HTMLElement).closest('button')
-      if (!b) return
+      if (!b?.hasAttribute('data-i')) return
       e.sound.start(e.cfg.volume)
       e.sound.play(610, 930, 0.07)
       this.callbacks[Number(b.dataset.i)]?.()
@@ -113,6 +114,7 @@ export class Interface {
     }
   }
   home() {
+    this.kit.preview.unmount()
     const e = this.e
     e.pause()
     e.playing = false
@@ -154,12 +156,14 @@ export class Interface {
       '" ' +
       (disabled ? 'disabled' : '') +
       (aria ? ' aria-label="' + aria + '"' : '') +
+      (css.includes('selectable') ? ' aria-pressed="' + css.includes('active') + '"' : '') +
       '>' +
       label +
       '</button>'
     )
   }
   close() {
+    this.kit.preview.unmount()
     if (!this.e.playing) this.home()
     else if (this.e.s.hp <= 0) this.open(16)
     else this.e.resume()
@@ -170,6 +174,9 @@ export class Interface {
       b = this.btn.bind(this),
       go = (k: number) => () => this.open(k)
     const scroll = keep ? document.querySelector('article')?.scrollTop || 0 : 0
+    const focused =
+      keep && document.activeElement instanceof HTMLButtonElement ? document.activeElement : null
+    this.kit.preview.unmount()
     this.panel = i
     this.callbacks = []
     e.pause()
@@ -212,75 +219,7 @@ export class Interface {
         }) +
         '</div>'
     }
-    if (i === 1 || i === 19 || i === 20) {
-      const bag = i === 19 ? s.cargo : s.warehouse,
-        capacity = i === 19 ? ships[s.ship][2] : storage(s)
-      html =
-        '<div class="flex"><b>' +
-        weight(inv).toFixed(1) +
-        ' / ' +
-        limit(s) +
-        ' kg</b>' +
-        b('Herstellen', go(21)) +
-        b('Alle', () => {
-          this.filter = 0
-          update()
-        }) +
-        b('Rohstoffe', () => {
-          this.filter = 1
-          update()
-        }) +
-        b('A–Z', () => {
-          this.filter = 2
-          update()
-        }) +
-        '</div>'
-      if (i !== 1)
-        html += '<small>' + labels[i] + ' · ' + weight(bag).toFixed(1) + ' / ' + capacity + ' kg</small>'
-      const keys = [...new Set([...Object.keys(inv), ...(i === 1 ? [] : Object.keys(bag))])]
-      if (this.filter === 2) keys.sort()
-      for (const k of keys) {
-        if (this.filter === 1 && !worlds.some((w) => w.ore.includes(k))) continue
-        const n = count(inv, k),
-          m = count(bag, k)
-        html += row(
-          k + ' <b>× ' + n + '</b>' + (i !== 1 ? ' &nbsp; Lager ' + m : ''),
-          (['Medikit', 'Sauerstoff'].includes(k)
-            ? b(
-                'Nutzen',
-                () => {
-                  e.use(k)
-                  update()
-                },
-                !n,
-              )
-            : '') +
-            (i === 1
-              ? b('Ablegen', () => {
-                  add(inv, k, -1)
-                  update()
-                })
-              : b(
-                  'Einlagern',
-                  () => {
-                    add(inv, k, -1)
-                    add(bag, k, 1)
-                    update()
-                  },
-                  !n || weight(bag) + weight({ [k]: 1 }) > capacity,
-                ) +
-                b(
-                  'Entnehmen',
-                  () => {
-                    add(inv, k, 1)
-                    add(bag, k, -1)
-                    update()
-                  },
-                  !m || !gain(k, 1),
-                )),
-        )
-      }
-    }
+    if (i === 1 || i === 19 || i === 20) html = this.kit.inventory(e, b, update, i, go(21))
     if (i === 21) {
       html =
         '<p>Basisrezepte stehen immer zur Verfügung. Für komplexe Teile muss die Werkstatt auf Aether Strom haben.</p>'
@@ -299,94 +238,24 @@ export class Interface {
         )
       })
     }
-    if (i === 2) {
-      const pts = Math.floor(s.xp / 300) - s.skill.reduce((a, b) => a + b, 0)
-      html =
-        '<small>' +
-        s.xp +
-        ' XP &nbsp; / &nbsp; ' +
-        pts +
-        ' Fähigkeitspunkte</small><div class="flex">' +
-        ['Kampf', 'Technik', 'Raumfahrt', 'Erkundung']
-          .map((k, j) =>
-            b(
-              k + ' ' + s.skill[j] + ' +',
-              () => {
-                s.skill[j]++
-                update()
-              },
-              !pts || s.skill[j] >= 5,
-            ),
-          )
-          .join('') +
-        '</div><p>Schneller nachladen, mehr abbauen, schneller fliegen oder weiter scannen. Alle 300 XP erhältst du einen Punkt.</p>'
-      html += row(
-        'Raumanzug · ' +
-          (inv.Panzerung && s.armor ? 'Gepanzert' : 'Standard') +
-          (inv.Filter ? ' · Gasfilter' : ''),
-        b(
-          'Panzerung wechseln',
-          () => {
-            s.armor = !s.armor
-            update()
-          },
-          !inv.Panzerung,
-        ),
-      )
-      for (const k of s.guns)
-        html += row(
-          weapons[k][0] + '<small>' + weapons[k][1] + ' Schaden · ' + weapons[k][3] + ' Schuss</small>',
-          b(
-            k === s.gun ? 'Aktiv' : 'Ausrüsten',
-            () => {
-              s.gun = k
-              e.tool = false
-              e.refreshGun()
-              update()
-            },
-            k === s.gun,
-          ),
-        )
-      html +=
-        '<h3>Modifikationen · ' +
-        weapons[s.gun][0] +
-        '</h3><p>Am Handelsplatz oder mit aktiver Waffenwerkstatt verfügbar.</p>'
-      ;['Reflexvisier', 'Erweitertes Magazin', 'Stabiler Griff'].forEach((k, j) => {
-        const key = s.gun + 'smg'[j],
-          cost = [450, 600, 300][j]
-        html += row(
-          k,
-          s.mods.includes(key)
-            ? '<b>Montiert</b>'
-            : buy(
-                cost,
-                () => {
-                  s.mods.push(key)
-                  e.refreshGun()
-                },
-                undefined,
-                !trade && !online(5),
-              ),
-        )
-      })
-    }
+    if (i === 2) html = this.kit.equipment(e, b, buy, update, !!trade || online(5))
     if (i === 3) {
-      html = card(
-        chapters[mission[0]] + ' &nbsp; / &nbsp; ' + mission[2],
-        '<p>' +
-          mission[3] +
-          '</p><small>' +
-          (s.step < 10
-            ? worlds[mission[1]].name + ' · ' + mission[4] + ' CR · 150 XP'
-            : endings[s.ending]?.[1]) +
-          '</small>',
-        b('Hauptziel verfolgen', () => {
-          s.waypoint = ''
-          this.close()
-        }),
-      )
+      html = `<div class="journal-layout"><section class="journal-lead">
+        <small>${chapters[mission[0]]}${s.step < 10 ? ' · ' + worlds[mission[1]].name : ''}</small>
+        <h3>${mission[2]}</h3><p>${mission[3]}</p>
+        ${s.step < 10 ? '<small>' + mission[4] + ' CR · 150 XP</small>' : '<p>' + (endings[s.ending]?.[1] ?? '') + '</p>'}
+        ${b(
+          'Hauptziel verfolgen',
+          () => {
+            s.waypoint = ''
+            this.close()
+          },
+          false,
+          'primary',
+        )}
+      </section>`
       html +=
-        '<h3>Nebenmissionen</h3><div class="grid">' +
+        '<section class="journal-quests"><h3>Nebenmissionen</h3><div class="grid">' +
         jobs
           .map(([title, p, desc, cr, f], j) => {
             const c: Stock = j === 3 ? { Kryokristall: 2 } : { Thermalkristall: 3 }
@@ -423,11 +292,18 @@ export class Interface {
             )
           })
           .join('') +
-        '</div><h3>Abgeschlossene Ziele</h3>' +
-        story
-          .slice(0, s.step)
-          .map((a) => row(a[2], '<b>✓</b>'))
-          .join('')
+        '</div></section>' +
+        (s.step
+          ? '<details class="journal-archive"><summary>Abgeschlossene Ziele · ' +
+            s.step +
+            '</summary>' +
+            story
+              .slice(0, s.step)
+              .map((a) => row(a[2], '<b>✓</b>'))
+              .join('') +
+            '</details>'
+          : '') +
+        '</div>'
     }
     if (i === 4) {
       const pts =
@@ -852,35 +728,71 @@ export class Interface {
         '<p>' + endings[s.ending][1] + '</p>',
         b('Weiter erkunden', () => this.close()),
       )
-    if (e.playing && ![15, 16, 22].includes(i))
-      nav =
-        '<nav>' +
-        labels
-          .slice(0, 10)
-          .map((l, j) => b(l, go(j), false, i === j ? 'active' : ''))
-          .join('') +
-        (trade ? b('Handel', go(10)) : '') +
-        '</nav>'
+    const inGame = e.playing && ![15, 16, 22].includes(i)
+    if (inGame) {
+      const active = ({ 19: 8, 20: 6, 11: 6, 21: 1 } as Record<number, number>)[i] ?? i
+      const key: Record<number, string> = { 1: 'I', 3: 'J', 4: 'M', 0: 'Esc' }
+      const navItem = (j: number, mark: string) =>
+        b(
+          `<span class="nav-mark" aria-hidden="true">${mark}</span>${labels[j]}${key[j] ? '<kbd>' + key[j] + '</kbd>' : ''}`,
+          go(j),
+          false,
+          'selectable' + (j === active ? ' active' : ''),
+          labels[j],
+        )
+      nav = `<aside class="console-sidebar">
+        <div class="console-brand">${logo}<strong>EREBUS</strong></div>
+        <nav aria-label="Spielmenü">
+          <div class="nav-group"><small>Expedition</small>
+            ${navItem(1, '▦')}${navItem(2, '⬡')}${navItem(3, '≡')}${navItem(9, '◫')}
+          </div>
+          <div class="nav-group"><small>Navigation</small>
+            ${navItem(4, '⌖')}${navItem(5, '✧')}${navItem(8, '△')}
+          </div>
+          <div class="nav-group"><small>Verwaltung</small>
+            ${navItem(6, '▤')}${navItem(7, '◈')}${trade ? navItem(10, '◇') : ''}${navItem(0, 'Ⅱ')}
+          </div>
+        </nav>
+      </aside>`
+    }
     const menu = el('menu')
-    menu.className = 'overlay' + (e.playing ? '' : ' title')
-    menu.innerHTML =
-      '<div class="panel"><header><div><small>Project Erebus &nbsp; / &nbsp; ' +
-      (e.playing ? w.name : 'System 01') +
-      '</small><h2>' +
-      labels[i] +
-      '</h2></div>' +
-      (back ? b(e.playing ? 'Esc &nbsp; Schliessen' : '‹ &nbsp; Zurück', () => this.close()) : '') +
-      '</header>' +
-      nav +
-      '<article>' +
-      html +
-      '</article><footer><small>' +
-      (e.playing ? chapters[mission[0]] : 'Lokales Profil') +
-      '</small><b>' +
-      (e.playing ? s.credits.toLocaleString('de-CH') + ' CR' : 'EREBUS') +
-      '</b></footer></div>'
+    menu.className = 'overlay' + (inGame ? ' console' : e.playing ? '' : ' title')
+    const close = back
+      ? b(
+          e.playing ? '<kbd>Esc</kbd> Schliessen' : '‹ &nbsp; Zurück',
+          () => this.close(),
+          false,
+          'close-menu',
+          e.playing ? 'Schliessen' : 'Zurück',
+        )
+      : ''
+    menu.innerHTML = inGame
+      ? `<section class="panel console-panel">${nav}<div class="console-page">
+          <header>
+            <div class="console-heading"><small>${w.name}${s.mode === 'space' ? ' · Orbit' : s.mode === 'cabin' ? ' · Borddeck' : ''}</small><h2>${labels[i]}</h2></div>
+            <div class="console-balance"><small>Guthaben</small><b>${s.credits.toLocaleString('de-CH')} CR</b></div>
+            ${close}
+          </header>
+          <article class="console-content">${html}</article>
+        </div></section>`
+      : `<section class="panel"><header><div><small>Project Erebus${e.playing ? ' / ' + w.name : ''}</small>
+          <h2>${labels[i]}</h2></div>${close}</header><article>${html}</article></section>`
     menu.querySelector('article')!.scrollTop = scroll
-    menu.querySelectorAll<HTMLInputElement>('input').forEach((inp) => {
+    const navigation = menu.querySelector<HTMLElement>('.console-sidebar nav')
+    const currentPage = navigation?.querySelector<HTMLElement>('button.active')
+    if (navigation && currentPage && navigation.scrollWidth > navigation.clientWidth) {
+      navigation.scrollLeft = currentPage.offsetLeft - navigation.offsetLeft - navigation.clientWidth / 3
+    }
+    this.kit.attach(menu, e)
+    if (focused) {
+      const name = focused.getAttribute('aria-label') ?? focused.textContent
+      Array.from(menu.querySelectorAll<HTMLButtonElement>('button'))
+        .find(
+          (button) => !button.disabled && (button.getAttribute('aria-label') ?? button.textContent) === name,
+        )
+        ?.focus({ preventScroll: true })
+    }
+    menu.querySelectorAll<HTMLInputElement>('input[data-opt]').forEach((inp) => {
       inp.oninput = () => {
         const key = inp.dataset.opt as keyof typeof settings
         e.cfg[key] = +inp.value

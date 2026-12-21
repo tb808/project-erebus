@@ -1,0 +1,350 @@
+import * as T from 'three'
+import { Parts, gun } from './models.ts'
+import type { Game } from './state.ts'
+import { worlds } from './data.ts'
+
+const rubber = 0x222b2d
+const ceramic = 0xd7d2bf
+const alloy = 0x6e7775
+const signal = 0xe89349
+const led = 0x9eeaff
+
+function pilot(state: Game) {
+  const armored = !!state.inv.Panzerung && state.armor
+  const cold = state.tech.includes(1)
+  const heat = state.tech.includes(2)
+  const plates = armored ? 0x818d82 : ceramic
+  const trim = heat ? 0xda5336 : cold ? 0x79afb6 : signal
+  const suit = new Parts()
+  const box = suit.box.bind(suit)
+  const ball = suit.ball.bind(suit)
+  const soft = (x: number, y: number, z: number, w: number, h: number, d: number, c = plates, rz = 0) =>
+    box(c, x, y, z, w, h, d, 0, 0, rz, Math.min(w, h, d) * 0.21)
+
+  // Pressure suit, torso harness and backpack.
+  ball(rubber, 0, 1.35, 0, 0.228, 0.295, 0.146)
+  ball(rubber, 0, 0.98, 0, 0.193, 0.176, 0.136)
+  soft(0, 1.51, 0.075, 0.395, 0.33, 0.226)
+  soft(0, 1.435, 0.198, 0.277, 0.177, 0.038, alloy)
+  soft(0, 1.44, 0.228, 0.163, 0.08, 0.025, rubber)
+  suit.glow(led, 0, 1.447, 0.244, 0.077, 0.016, 0.005)
+  for (let seam = 0; seam < 5; seam++) soft(0, 1.13 + seam * 0.038, 0.114, 0.21, 0.027, 0.082, alloy)
+  soft(0, 1.056, 0.019, 0.374, 0.09, 0.263, rubber)
+  soft(0, 1.056, 0.156, 0.12, 0.07, 0.048, alloy)
+  soft(0, 1.451, -0.208, 0.379, 0.554, 0.23, alloy)
+  soft(0, 1.46, -0.326, 0.287, 0.42, 0.065, plates)
+  soft(0, 1.255, -0.35, 0.265, 0.044, 0.046, trim)
+  if (state.tech.includes(0)) soft(0, 1.066, -0.214, 0.22, 0.2, 0.15, trim)
+  if (state.tech.includes(4)) suit.glow(led, 0, 1.46, -0.363, 0.087, 0.032, 0.008)
+
+  for (const side of [-1, 1]) {
+    soft(side * 0.16, 1.45, 0.179, 0.035, 0.298, 0.053, rubber, side * 0.09)
+    soft(side * 0.197, 1.055, 0.091, 0.1, 0.152, 0.112, trim, side * 0.06)
+    soft(side * 0.145, 1.488, -0.371, 0.042, 0.411, 0.051, rubber)
+    suit.tube(alloy, side * 0.178, 1.469, -0.248, 0.052, 0.4)
+    for (let seam = 0; seam < 6; seam++)
+      box(rubber, side * 0.093, 1.475 + seam * 0.028, -0.364, 0.1, 0.011, 0.017)
+    const hose = new T.CatmullRomCurve3([
+      new T.Vector3(side * 0.16, 1.641, -0.26),
+      new T.Vector3(side * 0.215, 1.602, -0.024),
+      new T.Vector3(side * 0.211, 1.428, 0.174),
+      new T.Vector3(side * 0.145, 1.367, 0.199),
+    ])
+    suit.put(new T.TubeGeometry(hose, 14, 0.021, 7, false), rubber, 0, 0, 0)
+
+    // Segmented limb armour and joints.
+    const shift = side === 1 ? -0.039 : 0.032
+    ball(rubber, side * 0.135, 0.801, shift, 0.119, 0.26, 0.111)
+    soft(side * 0.154, 0.808, 0.074 + shift, 0.167, 0.28, 0.114, plates, side * 0.09)
+    soft(side * 0.167, 0.825, 0.132 + shift, 0.059, 0.18, 0.026, armored ? trim : alloy, side * 0.09)
+    ball(rubber, side * 0.16, 0.552, 0.02 + shift, 0.097, 0.099, 0.102)
+    soft(side * 0.166, 0.535, 0.102 + shift, 0.149, 0.129, 0.088)
+    ball(rubber, side * 0.176, 0.333, shift, 0.089, 0.229, 0.083)
+    soft(side * 0.177, 0.329, 0.059 + shift, 0.134, 0.276, 0.111)
+    soft(side * 0.179, 0.202, 0.097 + shift, 0.099, 0.049, 0.061, trim)
+    soft(side * 0.187, 0.105, 0.05 + shift, 0.181, 0.163, 0.302, rubber)
+    soft(side * 0.189, 0.112, 0.135 + shift, 0.162, 0.111, 0.147)
+    soft(side * 0.186, 0.032, 0.055 + shift, 0.184, 0.058, 0.307, rubber)
+
+    ball(rubber, side * 0.231, 1.488, 0, 0.11, 0.142, 0.086)
+    ball(rubber, side * 0.276, 1.317, 0.003, 0.081, 0.16, 0.079)
+    soft(side * 0.268, 1.486, 0.024, armored ? 0.19 : 0.151, 0.184, 0.205, plates, side * 0.22)
+    soft(side * 0.283, 1.515, 0.114, 0.089, 0.056, 0.04, trim, side * 0.22)
+    soft(side * 0.281, 1.311, 0.05, 0.106, 0.166, 0.1, ceramic, side * 0.22)
+    ball(rubber, side * 0.308, 1.207, 0.018, 0.071, 0.077, 0.08)
+    soft(side * 0.336, 1.113, 0.065, 0.123, 0.19, 0.135, plates, side * 0.27)
+    if (side < 0) {
+      soft(-0.355, 1.137, 0.134, 0.08, 0.102, 0.039, rubber, -0.27)
+      suit.glow(led, -0.354, 1.14, 0.157, 0.036, 0.032, 0.006)
+    }
+    soft(side * 0.369, 1.011, 0.093, 0.092, 0.109, 0.116, rubber, side * 0.22)
+    for (let joint = 0; joint < 3; joint++)
+      soft(side * (0.35 + joint * 0.024), 1.011, 0.153, 0.018, 0.055, 0.019, alloy)
+  }
+
+  // Helmet with a separate reflective visor.
+  suit.tube(alloy, 0, 1.655, 0, 0.129, 0.074)
+  ball(plates, 0, 1.783, 0.003, 0.148, 0.162, 0.142)
+  ball(rubber, 0, 1.771, 0.1, 0.13, 0.096, 0.071)
+  soft(0, 1.683, 0.086, 0.191, 0.075, 0.139, trim)
+  for (const side of [-1, 1]) {
+    soft(side * 0.139, 1.773, 0.001, 0.047, 0.096, 0.084, alloy)
+    suit.glow(led, side * 0.13, 1.797, 0.057, 0.023, 0.016, 0.01)
+  }
+  if (state.inv.Filter) {
+    suit.tube(rubber, 0, 1.687, 0.183, 0.045, 0.046, Math.PI / 2)
+    for (let slit = 0; slit < 3; slit++) box(alloy, 0, 1.67 + slit * 0.016, 0.208, 0.051, 0.005, 0.006)
+  }
+  const model = suit.done()
+  const visor = new T.Mesh(
+    new T.SphereGeometry(1, 40, 24),
+    new T.MeshPhysicalMaterial({ color: 0x0e3040, roughness: 0.21, metalness: 0.53, clearcoat: 1 }),
+  )
+  visor.position.set(0, 1.777, 0.122)
+  visor.scale.set(0.12, 0.078, 0.06)
+  model.add(visor)
+  const reflection = new Parts()
+  reflection.box(0x3d8193, -0.025, 1.786, 0.179, 0.114, 0.014, 0.005, 0, 0.18, 0.14, 0.002, true)
+  model.add(reflection.done())
+  const weapon = gun(
+    state.gun,
+    state.mods.includes(state.gun + 's'),
+    state.mods.includes(state.gun + 'm'),
+    false,
+  )
+  // The first-person model includes the gloves. Place them at the right hand and angle the weapon down.
+  weapon.scale.setScalar(state.gun ? 0.73 : 0.65)
+  weapon.rotation.set(-1.23, -0.25, 0.13)
+  weapon.position.set(0.376, 1.039, 0.142)
+  model.add(weapon)
+  model.position.y = -0.96
+  const stage = new T.Group()
+  stage.add(model)
+  return stage
+}
+
+export function itemKind(name: string) {
+  if (['Medikit', 'Sauerstoff'].includes(name)) return 'Vorrat'
+  if (['Munition', 'Zellen'].includes(name)) return 'Munition'
+  if (['Filter', 'Panzerung'].includes(name)) return 'Anzug'
+  if (['Platten', 'Elektronik'].includes(name)) return 'Bauteil'
+  return 'Rohstoff'
+}
+
+export function itemTint(name: string) {
+  const colors: Record<string, string> = {
+    Eisen: '#b8d5e1',
+    Kupfer: '#f3a164',
+    Silizium: '#83dec8',
+    Titan: '#abc0d0',
+    Kryokristall: '#7fd7ff',
+    Thermalkristall: '#ff9869',
+    Leuchtkristall: '#c4a5ff',
+    Biomasse: '#abcd79',
+    Heilkraut: '#84dba1',
+    Medikit: '#f4a48d',
+    Sauerstoff: '#9dc9d9',
+    Munition: '#f0c37a',
+    Zellen: '#d4a4fb',
+    Panzerung: '#b2bda6',
+    Filter: '#b2bda6',
+  }
+  return colors[name] ?? '#c6d6d7'
+}
+
+function cargoItem(name: string) {
+  const model = new Parts()
+  const tint = Number('0x' + itemTint(name).slice(1))
+  if (name === 'Medikit') {
+    model.box(0xcfcab7, 0, 0, 0, 1.23, 0.78, 0.46, 0, 0, 0, 0.08)
+    model.box(rubber, 0, 0.46, 0, 0.44, 0.12, 0.115)
+    for (const x of [-0.45, 0.45]) model.box(alloy, x, 0, 0.234, 0.12, 0.7, 0.065)
+    model.box(0xd66e52, 0, 0, 0.251, 0.34, 0.092, 0.04)
+    model.box(0xd66e52, 0, 0, 0.251, 0.092, 0.34, 0.04)
+  } else if (name === 'Sauerstoff' || name === 'Filter') {
+    model.tube(ceramic, 0, -0.02, 0, 0.28, 1.15)
+    model.tube(tint, 0, -0.22, 0, 0.295, 0.41)
+    model.tube(alloy, 0, 0.55, 0, 0.123, 0.21)
+    model.box(rubber, 0, 0.02, 0.262, 0.26, 0.54, 0.095, 0, 0, 0, 0.03)
+    model.glow(led, 0, 0.14, 0.314, 0.13, 0.029, 0.02)
+    model.tube(signal, 0, 0.673, 0, 0.159, 0.051)
+  } else if (name === 'Munition') {
+    for (let j = 0; j < 4; j++) {
+      const x = j * 0.234 - 0.35
+      model.tube(alloy, x, -0.127, 0, 0.103, 0.51, 0, 0, 0.099, 20)
+      model.tube(tint, x, 0.194, 0, 0.087, 0.2, 0, 0, 0.048)
+      model.tube(signal, x, 0.319, 0, 0.048, 0.073, 0, 0, 0.008)
+      model.tube(rubber, x, -0.38, 0, 0.108, 0.047)
+    }
+  } else if (itemKind(name) !== 'Rohstoff') {
+    for (let j = 0; j < 3; j++) {
+      model.box(rubber, 0, j * 0.14 - 0.18, 0, 1.05, 0.133, 0.75, 0, j * 0.075, 0, 0.024)
+      model.box(tint, 0, j * 0.14 - 0.108, 0, 1, 0.02, 0.69)
+    }
+    for (const x of [-0.33, 0.33]) model.glow(tint, x, 0.23, 0, 0.075, 0.024, 0.47)
+  } else {
+    const organic = ['Biomasse', 'Fasern', 'Heilkraut', 'Brennstoff'].includes(name)
+    model.put(new T.DodecahedronGeometry(0.46).scale(1.38, 0.67, 1), 0x40484a, 0, -0.21, 0)
+    for (let j = 0; j < 7; j++) {
+      const a = j * 2.4
+      const x = Math.sin(a) * 0.28
+      const z = Math.cos(a) * 0.29
+      if (organic) model.ball(tint, x, (j % 3) * 0.14, z, 0.22, 0.36, 0.17)
+      else
+        model.put(
+          new T.CylinderGeometry(0.021, 0.15, 0.57 + (j % 3) * 0.16, 6).rotateZ(x).rotateX(-z),
+          tint,
+          x,
+          0.02 + j * 0.024,
+          z,
+        )
+    }
+  }
+  return model.done()
+}
+
+export class Inspection {
+  private renderer?: T.WebGLRenderer
+  private scene = new T.Scene()
+  private camera = new T.PerspectiveCamera(32, 1, 0.05, 30)
+  private thumbnailCamera = new T.PerspectiveCamera(32, 1, 0.05, 30)
+  private thumbnails = new Map<string, string>()
+  private bufferSize = new T.Vector2()
+  private model?: T.Group
+  private size?: ResizeObserver
+  private angle = 0.38
+  private lastItem = ''
+  private mode: 'pilot' | 'item' = 'pilot'
+  private target?: HTMLElement
+
+  mount(container: HTMLElement, state: Game, item?: string) {
+    this.unmount()
+    if (!this.renderer) {
+      try {
+        this.renderer = new T.WebGLRenderer({ alpha: true, antialias: true })
+      } catch {
+        container.textContent = '3D-Vorschau nicht verfügbar'
+        return
+      }
+      this.renderer.setPixelRatio(Math.min(1.6, window.devicePixelRatio))
+      this.renderer.toneMapping = T.ACESFilmicToneMapping
+      this.scene.add(new T.HemisphereLight(0xd4efff, 0x92816a, 2.18))
+      for (const [color, intensity, x, y, z] of [
+        [0xffedce, 4.8, -3, 5, 4],
+        [0x78c7e8, 4.2, 1, 2, -4],
+        [0xff9b65, 2.6, 3, 1, 1],
+      ]) {
+        const lamp = new T.DirectionalLight(color, intensity)
+        lamp.position.set(x, y, z)
+        this.scene.add(lamp)
+      }
+    }
+    if (item !== undefined && item !== this.lastItem) this.angle = -0.47
+    if (!item && this.mode === 'item') this.angle = 0.38
+    this.lastItem = item ?? ''
+    this.mode = item === undefined ? 'pilot' : 'item'
+    this.model = item === undefined ? pilot(state) : cargoItem(item)
+    this.scene.add(this.model)
+    this.target = container
+    container.prepend(this.renderer.domElement)
+    const surface = this.renderer.domElement
+    surface.setAttribute('aria-hidden', 'true')
+    let drag: number | undefined
+    surface.onpointerdown = (ev) => {
+      if (ev.button !== 0) return
+      drag = ev.clientX
+      surface.setPointerCapture(ev.pointerId)
+      container.focus({ preventScroll: true })
+    }
+    surface.onpointermove = (ev) => {
+      if (drag === undefined) return
+      this.rotate((ev.clientX - drag) * 0.012)
+      drag = ev.clientX
+    }
+    surface.onlostpointercapture = () => {
+      drag = undefined
+    }
+    container.onkeydown = (ev) => {
+      if (ev.key !== 'ArrowLeft' && ev.key !== 'ArrowRight') return
+      ev.preventDefault()
+      this.rotate(ev.key === 'ArrowLeft' ? -0.28 : 0.28)
+    }
+    this.size = new ResizeObserver(() => this.draw())
+    this.size.observe(container)
+    this.draw()
+  }
+
+  rotate(angle: number) {
+    this.angle += angle
+    this.draw()
+  }
+
+  addThumbnails(elements: NodeListOf<HTMLElement>) {
+    const renderer = this.renderer
+    const preview = this.model
+    if (!renderer || !preview) return
+    this.thumbnailCamera.position.set(0, 1.08, 2.72)
+    this.thumbnailCamera.lookAt(0, 0, 0)
+    preview.visible = false
+    try {
+      for (const holder of elements) {
+        const name = holder.dataset.thumbnail!
+        let url = this.thumbnails.get(name)
+        if (!url) {
+          const mesh = cargoItem(name)
+          mesh.rotation.y = -0.5
+          this.scene.add(mesh)
+          renderer.setSize(96, 96, false)
+          renderer.render(this.scene, this.thumbnailCamera)
+          url = renderer.domElement.toDataURL('image/webp', 0.85)
+          this.thumbnails.set(name, url)
+          this.release(mesh)
+        }
+        const icon = document.createElement('img')
+        icon.src = url
+        icon.alt = ''
+        holder.replaceChildren(icon)
+        holder.classList.add('has-thumbnail')
+      }
+    } finally {
+      preview.visible = true
+      this.draw()
+    }
+  }
+
+  private draw() {
+    const target = this.target
+    if (!this.renderer || !this.model || !target || !target.clientHeight || !target.clientWidth) return
+    const w = target.clientWidth
+    const h = target.clientHeight
+    this.renderer.getSize(this.bufferSize)
+    if (this.bufferSize.x !== w || this.bufferSize.y !== h) this.renderer.setSize(w, h, false)
+    this.camera.aspect = w / h
+    const distance = Math.max(1, 0.66 / this.camera.aspect)
+    if (this.mode === 'pilot') this.camera.position.set(0, 0.14, 4.13 * distance)
+    else this.camera.position.set(0, 1.36, 2.86 * distance)
+    this.camera.lookAt(0, 0, 0)
+    this.camera.updateProjectionMatrix()
+    this.model.rotation.y = this.angle
+    this.renderer.render(this.scene, this.camera)
+  }
+
+  unmount() {
+    this.size?.disconnect()
+    if (this.target) this.target.onkeydown = null
+    this.target = undefined
+    if (this.model) this.release(this.model)
+    this.model = undefined
+  }
+
+  private release(model: T.Group) {
+    model.traverse((obj) => {
+      if (obj instanceof T.Mesh) {
+        obj.geometry.dispose()
+        // Parts uses shared materials. The visor belongs to this preview.
+        if (obj.material instanceof T.MeshPhysicalMaterial) obj.material.dispose()
+      }
+    })
+    model.removeFromParent()
+  }
+}
