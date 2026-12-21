@@ -221,6 +221,7 @@
 .inventory-summary {
   min-height: 87px;
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 18px;
   padding: 14px 17px;
@@ -234,8 +235,9 @@
   white-space: nowrap;
 }
 .carry {
-  min-width: min(145px, 100%);
-  flex: 0 1 185px;
+  min-width: min(110px, 100%);
+  max-width: 185px;
+  flex: 1 1 110px;
 }
 .carry strong {
   display: block;
@@ -735,7 +737,6 @@
     grid-template-columns: minmax(0, 1fr);
   }
   .inventory-summary {
-    flex-wrap: wrap;
     gap: 8px;
   }
   .inventory-summary .kit-craft {

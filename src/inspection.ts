@@ -111,11 +111,11 @@ function pilot(state: Game) {
     state.mods.includes(state.gun + 's'),
     state.mods.includes(state.gun + 'm'),
     false,
+    false,
   )
-  // The first-person model includes the gloves. Place them at the right hand and angle the weapon down.
   weapon.scale.setScalar(state.gun ? 0.73 : 0.65)
-  weapon.rotation.set(-1.23, -0.25, 0.13)
-  weapon.position.set(0.376, 1.039, 0.142)
+  weapon.rotation.set(-1.16, -0.29, 0.13)
+  weapon.position.set(0.411, 1.02, 0.156)
   model.add(weapon)
   model.position.y = -0.96
   const stage = new T.Group()

@@ -221,7 +221,7 @@ export function actor(type: string, accent: number) {
   }
   return m.done()
 }
-export function gun(id: number, scope: boolean, ext: boolean, tool: boolean) {
+export function gun(id: number, scope: boolean, ext: boolean, tool: boolean, gloves = true) {
   const m = new Parts(),
     b = m.box.bind(m),
     t = m.tube.bind(m)
@@ -259,16 +259,20 @@ export function gun(id: number, scope: boolean, ext: boolean, tool: boolean) {
     b(dark, 0, -0.05, -0.21, 0.09, 0.12, 0.18, 0, 0, 0, 0.018)
     b(black, 0, -0.1, -0.136, 0.057, ext ? 0.28 : 0.17, 0.094, 0.22)
     for (let i = 0; i < 10; i++) b(black, 0, 0.069, -0.05 - i * 0.021, 0.067, 0.012, 0.014)
-    b(gray, -0.09, -0.19, -0.2, 0.117, 0.17, 0.43, 0.62, -0.41, 0, 0.033)
-    b(black, -0.025, -0.085, -0.27, 0.126, 0.11, 0.124, 0, 0, 0.37, 0.03)
+    if (gloves) {
+      b(gray, -0.09, -0.19, -0.2, 0.117, 0.17, 0.43, 0.62, -0.41, 0, 0.033)
+      b(black, -0.025, -0.085, -0.27, 0.126, 0.11, 0.124, 0, 0, 0.37, 0.03)
+    }
   } else if (ext) b(gray, 0, -0.2, 0.03, 0.07, 0.08, 0.078, -0.22)
   if (scope || id === 4) {
     b(black, 0, 0.09, -0.05, 0.072, 0.04, 0.11)
     m.put(new T.TorusGeometry(0.042, 0.008, 8, 32), dark, 0, 0.134, -0.04)
     m.glow(red, 0, 0.134, -0.04, 0.004, 0.004, 0.003)
   }
-  b(gray, 0.028, -0.247, 0.165, 0.14, 0.156, 0.29, -0.54, 0.22, 0, 0.04)
-  b(black, 0, -0.13, 0.035, 0.116, 0.125, 0.116, -0.22, 0, 0, 0.029)
-  for (let i = 0; i < 4; i++) b(dark, -0.025, -0.08 - i * 0.024, -0.03, 0.087, 0.023, 0.04, 0, 0, 0, 0.007)
+  if (gloves) {
+    b(gray, 0.028, -0.247, 0.165, 0.14, 0.156, 0.29, -0.54, 0.22, 0, 0.04)
+    b(black, 0, -0.13, 0.035, 0.116, 0.125, 0.116, -0.22, 0, 0, 0.029)
+    for (let i = 0; i < 4; i++) b(dark, -0.025, -0.08 - i * 0.024, -0.03, 0.087, 0.023, 0.04, 0, 0, 0, 0.007)
+  }
   return m.done()
 }
