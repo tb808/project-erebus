@@ -14,7 +14,7 @@ export const settings = {
 }
 export function fresh() {
   return {
-    v: 2,
+    v: 3,
     pact: 0,
     mode: 'land' as 'land' | 'space' | 'cabin' | 'station',
     x: 0,

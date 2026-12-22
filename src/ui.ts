@@ -714,6 +714,8 @@ export class Interface {
         ['Sprinten / Ducken / Springen', 'Shift · Strg · Leertaste'],
         ['Feuern / Zielen / Nachladen', 'Linksklick · Rechtsklick · R'],
         ['Interagieren / Licht / Scannen', 'E · F · Q'],
+        ['Dialog weiter / zurück / Antwort auswählen', 'Leertaste · Rücktaste · 1–3'],
+        ['Montage bewegen / drehen / verriegeln', 'Maus oder WASD · R · E halten'],
         ['Waffe / Multitool / Waffenwechsel', '1 · 2 · 3 oder Mausrad'],
         ['Medikit / Sauerstoff / Holster', '4 · 5 · H'],
         ['Inventar / Journal / Karte / Bauen', 'I · J · M · B'],
@@ -754,19 +756,6 @@ export class Interface {
       }
       html += b('JSON importieren → Platz 3', () => el('import').click())
     }
-    if (i === 15)
-      html =
-        '<p>Wer erhält die Erinnerungen?</p><div class="grid">' +
-        endings
-          .map(([name, txt], j) =>
-            card(
-              name,
-              '<p>' + txt + '</p>',
-              b('Schlüssel übergeben', () => e.finish(j)),
-            ),
-          )
-          .join('') +
-        '</div>'
     if (i === 16) {
       html = card(
         'Rettungskapsel aktiv',
@@ -781,31 +770,7 @@ export class Interface {
         '<p>Der automatische Spielstand wird ersetzt. Manuelle Spielstände bleiben erhalten.</p>',
         b('Neues Spiel', () => e.load(fresh())),
       )
-    if (i === 22)
-      html = card(
-        'Das Ende des Signals',
-        '<p>' + endings[s.ending][1] + '</p>',
-        b('Weiter erkunden', () => this.close()),
-      )
-    if (i === 23 && near) {
-      const answer = (text: string, choice = 0) => b(text, () => e.resolveDialogue(choice), false, 'primary')
-      const radar = mission.id === 'radar'
-      const options = radar
-        ? answer('42 MHz', 1) + answer('86 MHz', 2) + answer('128 MHz', 3)
-        : mission.id === 'watch'
-          ? answer('Anzug · +20 Schild', 1) + answer('Schiff · +40 Hülle', 2)
-          : answer(mission.action ?? 'Bestätigen')
-      html = card(
-        near.name,
-        '<p>' +
-          (radar ? mission.detail : mission.speech) +
-          '</p>' +
-          (mission.cost ? '<small>Abgeben · ' + price(mission.cost) + '</small>' : '') +
-          (mission.part ? '<p>Schiffsteil · ' + mission.part + '</p>' : ''),
-        '<div class="flex">' + options + '</div>',
-      )
-    }
-    const inGame = e.playing && ![15, 16, 22, 23].includes(i)
+    const inGame = e.playing && i !== 16
     if (inGame) {
       const active = ({ 19: 8, 20: 6, 11: 6, 21: 1 } as Record<number, number>)[i] ?? i
       const key: Record<number, string> = { 1: 'I', 3: 'J', [s.mode === 'space' ? 5 : 4]: 'M', 0: 'Esc' }

@@ -26,6 +26,47 @@ export async function slot(id: number, s?: Game): Promise<Slot | undefined> {
 }
 // Version 1 stored eleven numeric stages. Keep completed chapters, gear and discoveries.
 export function migrate(s: Game) {
+  if (s.v === 2) {
+    const previous: MissionId[] = [
+      'mara',
+      'shelter',
+      'raider',
+      'liv',
+      'power',
+      'bench',
+      'toma',
+      'juna',
+      'camp',
+      'enno',
+      'watch',
+      'repair',
+      'signal',
+      'air',
+      'hunter',
+      'sefa',
+      'mine',
+      'sarun',
+      'song',
+      'lyr',
+      'freight',
+      'polar',
+      'frost',
+      'radar',
+      'ice',
+      'heat',
+      'siege',
+      'reactor',
+      'intercept',
+      'warden',
+      'archive',
+      'free',
+    ]
+    if (!Number.isInteger(s.step) || !previous[s.step]) throw Error()
+    s.step = stepOf(previous[s.step])
+    s.v = 3
+    s.waypoint = ''
+    return s
+  }
   if (s.v !== 1) return s
   const stages: MissionId[] = [
     'mara',
@@ -43,7 +84,7 @@ export function migrate(s: Game) {
   if (!Number.isInteger(s.step) || !stages[s.step]) throw Error()
   s.pact = s.step >= 3 ? 1 : 0
   s.step = stepOf(stages[s.step])
-  s.v = 2
+  s.v = 3
   s.waypoint = ''
   if (s.step < access[s.p] || (s.step <= stepOf('signal') && s.mode !== 'land')) {
     Object.assign(s, { p: 0, mode: 'land', x: 0, y: 0, z: 18, yaw: 0, pitch: 0, rover: false, oxygen: 100 })
@@ -64,7 +105,7 @@ export function validate(s: Game) {
     if (typeof template[k] === 'number' && !Number.isFinite(s[k])) throw Error()
   }
   if (
-    s.v !== 2 ||
+    s.v !== 3 ||
     !ok(s.pact, 3) ||
     !['land', 'space', 'cabin', 'station'].includes(s.mode) ||
     !ok(s.p, 6) ||

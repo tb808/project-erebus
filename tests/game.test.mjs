@@ -259,7 +259,7 @@ test('Treffer, Sichtlinie, Munitionsverbrauch und Bossbelohnung', () => {
   boss.hp = 1
   e.cool = 0
   e.shoot()
-  assert.equal(s.step, stepOf('archive'))
+  assert.equal(s.step, stepOf('keeper'))
   assert.ok(s.dead.includes('warden'))
   assert.equal(boss.mesh.visible, false)
   dispose(world.scene)
@@ -352,6 +352,22 @@ test('Landegebiete, begehbare Module, Ressourcen und Ziele', () => {
       sound: { play() {} },
       notify() {},
     })
+    for (const [step, m] of story.entries()) {
+      if (m.planet !== p || !m.target) continue
+      s.step = step
+      const point = world.points.find((q) => q.id === m.target)
+      assert.ok(point, m.id)
+      world.update(point.pos, 0)
+      assert.ok(point.mesh.visible, m.id)
+      for (const k of Object.keys(m.cost ?? {})) {
+        if (w.ore.includes(k))
+          assert.ok(
+            world.points.some((q) => q.kind === 'ore' && q.name === k),
+            m.id,
+          )
+      }
+    }
+    s.step = finalStep
     assert.ok(world.herd.length > 120 && world.herd.some((a) => a.q.id === 'animal0'))
     const atHour = checkHouseholds(world, e)
     assert.deepEqual(
@@ -393,13 +409,12 @@ test('Landegebiete, begehbare Module, Ressourcen und Ziele', () => {
         assert.ok(before.distanceTo(person.pos) > 0.1)
         Object.assign(s, { x: person.pos.x, y: person.pos.y, z: person.pos.z })
         assert.equal(e.near()?.id, person.id)
-        let message = ''
-        e.notify = (txt) => {
-          message = txt
-        }
         e.interact()
-        assert.ok(message.includes(town.culture.people))
-        assert.ok(message.includes(town.culture.hint))
+        const subtitle = e.encounter.html()
+        assert.ok(subtitle.includes(town.culture.people))
+        assert.ok(subtitle.includes(town.culture.hint))
+        e.encounter.key('Space')
+        assert.equal(e.encounter, undefined)
         const vendor = world.points.find((q) => q.id === id + 'market')
         Object.assign(s, { x: vendor.pos.x, z: vendor.pos.z })
         assert.ok(e.canTrade())
@@ -570,11 +585,39 @@ test('Kampagne von der Notlandung über alle sechs Welten bis zur Entscheidung',
     e.near = () => ({ kind, id, name, index, mesh: { visible: true } })
     e.interact()
   }
-  const talk = (id, choice = 0) => {
-    interact(id)
-    assert.equal(panel, 23, id)
-    e.resolveDialogue(choice)
-    assert.equal(panel, 3)
+  const talk = (id, choice = 0, kind = 'contact') => {
+    const before = s.step
+    s.waypoint = 'other'
+    interact(id, kind)
+    assert.ok(e.encounter, story[s.step].id)
+    assert.equal(panel, -1, id)
+    assert.equal(s.step, before)
+    assert.ok(e.encounter.script.lines.length >= 3)
+    while (!e.encounter.last) e.encounter.key('Space')
+    if (choice) {
+      e.encounter.key('Space')
+      assert.equal(s.step, before)
+      e.encounter.key('Digit' + choice)
+    }
+    e.encounter.key('Space')
+    if (id === 'site' && story[s.step].id === 'radar' && choice === 2)
+      while (e.encounter) e.encounter.key('Space')
+    while (e.encounter?.assembly) {
+      const a = e.encounter.assembly
+      assert.equal(s.step, before)
+      const index = a.index
+      a.move(a.target.x - a.x, a.target.y - a.y)
+      e.updateAssembly(1, new Set(['KeyE']))
+      assert.equal(a.index, index)
+      while (!a.ready) e.encounter.key('KeyR')
+      e.updateAssembly(0.45, new Set(['KeyE']))
+      assert.equal(s.step, before)
+      e.updateAssembly(0.45, new Set(['KeyE']))
+    }
+    if (id === 'site' && choice === 1 && story[s.step].id === 'radar') return
+    assert.equal(s.step, before + 1)
+    assert.equal(s.waypoint, '')
+    assert.equal(panel, -1)
   }
   const kill = (...ids) => {
     s.dead.push(...ids)
@@ -594,10 +637,13 @@ test('Kampagne von der Notlandung über alle sechs Welten bis zur Entscheidung',
   stage('liv')
   delete s.inv.Medikit
   interact('liv')
+  assert.ok(e.encounter.html().includes('Medikit'))
+  e.encounter.key('Space')
   assert.equal(panel, -1)
   add(s.inv, 'Medikit', 1)
   talk('liv')
   assert.ok(!s.inv.Medikit)
+  talk('toma')
   stage('power')
   for (const id of [1, 3]) {
     for (const [k, n] of Object.entries(buildings[id][1])) add(s.inv, k, n)
@@ -606,8 +652,14 @@ test('Kampagne von der Notlandung über alle sechs Welten bis zur Entscheidung',
   }
   stage('toma')
   interact('toma')
+  e.encounter.key('Space')
   stage('toma')
   add(s.inv, 'Elektronik', 1)
+  interact('toma')
+  while (!e.encounter.assembly) e.encounter.key('Space')
+  e.closeEncounter()
+  assert.equal(s.inv.Elektronik, 1)
+  stage('toma')
   talk('toma')
   assert.ok(!s.inv.Elektronik)
   talk('juna')
@@ -616,17 +668,20 @@ test('Kampagne von der Notlandung über alle sechs Welten bis zur Entscheidung',
   stage('camp')
   assert.equal(taskTarget(s, []), camp[3])
   interact('enno')
+  e.encounter.key('Space')
   stage('camp')
   kill(camp[3])
   talk('enno')
   talk('juna', 2)
   assert.equal(maxHull(s), 140)
   assert.equal(maxShield(s), 35)
+  add(s.inv, 'Kupfer', 1)
+  talk('elio')
   stage('repair')
   assert.equal(story.slice(0, s.step).filter((m) => m.part).length, 3)
-  interact('ship', 'ship')
+  talk('ship', 0, 'ship')
   stage('signal')
-  interact('site', 'site')
+  talk('site', 0, 'site')
   stage('air')
   s.inv.Sauerstoff = 1
   assert.equal(e.checkObjective(), false)
@@ -637,13 +692,21 @@ test('Kampagne von der Notlandung über alle sechs Welten bis zur Entscheidung',
   kill('1a')
   talk('sefa')
   assert.equal(s.inv.Sauerstoff, 1)
-  interact('site', 'site')
+  kill(...guards('1town4'))
+  talk('hadi')
+  talk('site', 0, 'site')
+  add(s.inv, 'Quarz', 1)
+  talk('salia')
   talk('sarun')
   assert.equal(s.inv.Filter, 1)
   stage('song')
   travel(2)
   s.scans.push(2)
   e.checkObjective()
+  talk('nima')
+  add(s.inv, 'Leuchtkristall', 1)
+  talk('yli')
+  talk('site', 0, 'site')
   add(s.inv, 'Heilkraut', 2)
   talk('nima')
   stage('freight')
@@ -658,9 +721,12 @@ test('Kampagne von der Notlandung über alle sechs Welten bis zur Entscheidung',
   e.checkObjective()
   travel(3)
   talk('edda')
+  add(s.inv, 'Eisgas', 1)
+  talk('edda')
+  add(s.inv, 'Silizium', 1)
+  talk('yrsa')
   stage('radar')
-  interact('site', 'site')
-  e.resolveDialogue(1)
+  talk('site', 1, 'site')
   stage('radar')
   talk('site', 2)
   stage('ice')
@@ -674,24 +740,50 @@ test('Kampagne von der Notlandung über alle sechs Welten bis zur Entscheidung',
   e.checkObjective()
   travel(4)
   kill(...guards('4town4'))
+  talk('vika')
+  add(s.inv, 'Wolfram', 2)
+  talk('kord')
   interact('site', 'site')
   stage('reactor')
   add(s.inv, 'Thermalkristall', 1)
-  interact('site', 'site')
+  talk('site', 0, 'site')
   assert.ok(!s.inv.Thermalkristall)
+  talk('relay')
   stage('intercept')
   travel(5, 'space')
   kill('5space')
   travel(5)
   stage('warden')
   kill('warden')
-  interact('site', 'site')
-  assert.equal(panel, 15)
-  e.finish(2)
+  talk('liael')
+  kill(...guards('5town4'))
+  talk('orin')
+  add(s.inv, 'Energiekern', 1)
+  talk('nevi')
+  talk('site', 3, 'site')
   stage('free')
   assert.equal(s.gun, 6)
   assert.ok(s.rep[2] > s.rep[1])
   assert.deepEqual(validate(structuredClone(s)), s)
+})
+
+test('Alte numerische Ziele bleiben trotz längerer Kapitel erhalten', () => {
+  for (const [step, id] of [
+    [0, 'mara'],
+    [5, 'bench'],
+    [11, 'repair'],
+    [18, 'song'],
+    [23, 'radar'],
+    [27, 'reactor'],
+    [29, 'warden'],
+    [31, 'free'],
+  ]) {
+    const state = validate({ ...fresh(), step, v: 2, waypoint: 'old' })
+    assert.equal(story[state.step].id, id)
+    assert.equal(state.waypoint, '')
+    assert.equal(state.v, 3)
+    assert.deepEqual(validate(structuredClone(state)), state)
+  }
 })
 
 test('Ausrüstung im Rucksack, Atmosphären und Spielstände der ersten Kampagne', () => {
@@ -710,7 +802,7 @@ test('Ausrüstung im Rucksack, Atmosphären und Spielstände der ersten Kampagne
     const old = { ...fresh(), v: 1, step, p: step < 8 ? 4 : 5, mode: 'space' }
     delete old.pact
     const next = validate(old)
-    assert.equal(next.v, 2)
+    assert.equal(next.v, 3)
     if (step < 7) assert.equal(next.p, 0)
     if (step === 10) assert.equal(next.step, finalStep)
     assert.deepEqual(validate(structuredClone(next)), next)

@@ -1,0 +1,101 @@
+#hud:has(#encounter:not([hidden])) :is(#marks, #tips, #reticle, #prompt, #weapon, #vitals) {
+  visibility: hidden;
+}
+#encounter {
+  position: absolute;
+  inset: 0;
+  font:
+    500 clamp(15px, 1.4vw, 20px)/1.42 system-ui,
+    sans-serif;
+  text-shadow: none;
+  color: #f6fafb;
+}
+.subtitles,
+.workbench {
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+  width: min(670px, 91vw);
+  padding: 13px 21px;
+  background: linear-gradient(105deg, rgba(5, 17, 26, 0.96), rgba(7, 20, 31, 0.89));
+  border: 1px solid #97d3e338;
+  border-left: 3px solid #7be0e6;
+  border-radius: 4px;
+  box-shadow: 0 5px 20px #020a1240;
+}
+.subtitles {
+  bottom: 4vh;
+}
+#encounter header,
+#encounter footer {
+  padding: 0;
+  border: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  font-size: 13px;
+  color: #b0c8d1;
+}
+#encounter header {
+  margin-bottom: 6px;
+  letter-spacing: 0.06em;
+}
+#encounter header b {
+  color: #85f0ee;
+  font-size: 15px;
+}
+#encounter footer {
+  margin-top: 10px;
+}
+#encounter kbd {
+  padding: 1px 6px;
+  font: inherit;
+}
+.replies {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin-top: 10px;
+  font-size: 14px;
+}
+.replies span {
+  background: #24394a;
+  border: 1px solid transparent;
+  padding: 5px 10px;
+  border-radius: 3px;
+}
+.replies .picked {
+  border-color: #ffc36d;
+  color: #ffe2ae;
+}
+.workbench {
+  top: 50%;
+  transform: translate(-50%, -50%);
+  width: min(700px, 92vw, 150vh);
+  background: #0b1925f7;
+  text-align: center;
+  border-left-color: #ffc36d;
+}
+.workbench svg {
+  display: block;
+  margin: 10px auto;
+  max-height: 49vh;
+  width: 100%;
+}
+.workbench strong {
+  font-size: 16px;
+  color: #ffe2ae;
+}
+#encounter .workbench footer {
+  justify-content: center;
+}
+@media (max-height: 500px) {
+  #encounter .workbench svg {
+    max-height: 40vh;
+    margin: 0 auto;
+  }
+  .subtitles {
+    bottom: 1vh;
+  }
+}

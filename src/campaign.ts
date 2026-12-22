@@ -99,7 +99,7 @@ export function taskTitle(s: Game) {
 
 const tips: Partial<Record<MissionId, string>> = {
   mara: 'WASD gehen · E sprechen',
-  shelter: 'R drehen · Linksklick platzieren',
+  shelter: 'B → Wohnmodul · R drehen · Linksklick platzieren',
   raider: '1 Waffe · Rechts zielen · Links feuern · R nachladen',
   liv: 'E helfen · 4 selbst heilen',
   power: 'M Höhlen suchen · F Licht · 2 Multitool · B bauen',
@@ -108,6 +108,15 @@ const tips: Partial<Record<MissionId, string>> = {
   juna: 'M Karte · Shift sprinten · Strg ducken',
   camp: 'Ausrüstung → Fähigkeiten · I Munition herstellen',
   enno: 'H Waffe wegstecken · E befreien',
+  repair: 'E am Heck · Teile bewegen, drehen und verriegeln',
+  signal: 'E am Terminal · Achte auf die Sicherheitsdrohne',
+  pit: 'Häuser und Leuchtsignale füllen O₂ auf · 5 Reserve',
+  prism: 'Quarz nur in Höhlen · F Licht · 2 Multitool',
+  pollen: 'Leuchtkristalle nur in Höhlen · 2 Multitool',
+  serum: 'E am Laborterminal · Linse einsetzen',
+  array: 'Silizium nur im Eisstollen · F Licht',
+  radar: 'E am Terminal · Zwischen Eis und Wind',
+  copy: 'Energiekern in der Höhle · F Licht · 2 Multitool',
   air: 'I → Herstellen · 1 Silizium pro Flasche',
   hunter: '5 O₂ nachfüllen · Schutz in Häusern',
   song: 'Q innerhalb von 25 m · Lexikon öffnen',
@@ -137,7 +146,7 @@ export function taskHint(s: Game) {
     }
     return 'I → Sauerstoff herstellen oder am Markt kaufen'
   }
-  return tips[m.id] ?? ''
+  return tips[m.id] ?? (m.target ? 'Folge der Markierung · E am Ziel' : '')
 }
 
 export function taskTarget(s: Game, points: Point[]) {

@@ -12,11 +12,15 @@ Wähle **Neues Spiel** für die vollständige Kampagne. Du landest mit einer bes
 
 1. Richte ein Wohnmodul für Verletzte ein. Wähle mit **B** das Modul und **Platzieren**, drehe mit **R** und bestätige den blauen Umriss mit Linksklick. Am Wohnmodul füllt **E** Gesundheit und Sauerstoff auf.
 2. Hilf Liv am Wrack und Toma am Markt. Nutze **Q** für die Rohstoffsuche und **E** zum Abbauen. Dein Journal (**J**) zeigt den Auftrag, die Teile für die Fähre und die nächsten Schritte. Unter **Abgeschlossene Ziele** kannst du frühere Anleitungen nachlesen.
-3. Triff die Talwacht in Lindenhafen. Entschärfe die Lage im Banditenlager, befreie Enno und wähle mit Juna den Bonus für euer Bündnis. Baue Pumpe, Regler und Spule am Heck der Fähre ein.
+3. Triff die Talwacht in Lindenhafen. Entschärfe die Lage im Banditenlager, befreie Enno und wähle mit Juna den Bonus für euer Bündnis. Lass in der Sonnenwerft die Pumpe abdichten. Baue Pumpe, Regler und Spule am Heck der Fähre ein.
 4. Sichere den Flugcode und packe zwei Sauerstoffflaschen ein. Steige mit **E** am Heck ein und starte am Cockpit. Im All öffnet **M** die Sternenkarte. Mit **Anflug** fliegt der Assistent, **Sprung** kürzt den Weg ab. Im Zielorbit landest du mit **E**.
 5. Die Geschichte öffnet nacheinander Varkon, Nyxis, Cryon, Ignaris und Erebus-6. Im freien Flug bleiben gesperrte Umlaufbahnen ausser Reichweite. Die Sternenkarte zeigt für jede Welt die Freischaltbedingung und die benötigte Ausrüstung. Alle freigeschalteten Ziele bleiben zugänglich.
 
-Frühere Spielstände werden beim Laden dem neuen Kapitel zugeordnet. Vor der ersten Reparatur beginnt die Handlung wieder bei Mara. Ab der früheren Reparatur ist der Schildbonus der Talwacht aktiv. Wer auf einer noch gesperrten Welt gespeichert hat, kehrt nach Aether zurück. Basis, Ausrüstung und Entdeckungen bleiben erhalten. Für die vollständige neue Handlung kannst du den bisherigen Spielstand zuerst auf einem manuellen Platz sichern.
+Das nächste Hauptziel erscheint automatisch im Spiel. Das Journal bleibt zum Nachlesen verfügbar. Gespräche erscheinen unten als Untertitel. Mit **Leertaste** liest du weiter und mit der **Rücktaste** gehst du eine Zeile zurück. Auf der ersten Zeile brichst du damit ab. Wähle Antworten mit **1–3** aus und bestätige mit der Leertaste. Währenddessen pausieren Gegner und Sauerstoffverbrauch.
+
+Bei der Montage bewegst du das Bauteil mit der **Maus** oder **WASD** in die goldene Fassung. Richte die Pfeile mit **R** aus und halte **E** oder die linke Maustaste zum Verriegeln. Die Rücktaste bricht die Montage ab. Erst wenn alle Teile sitzen, wird das Material verbraucht.
+
+Spielstände der vorigen Kampagne mit 31 Zielen setzen beim gleichen Auftrag fort. Bereits übersprungene Abschnitte werden nicht nachgeholt. Spielstände der ersten Version werden dem passenden Kapitel zugeordnet. Für die vollständige Handlung kannst du den bisherigen Spielstand zuerst auf einem manuellen Platz sichern und dann ein neues Spiel beginnen.
 
 ## Handelsstation Meridian
 
@@ -95,7 +99,7 @@ Die Ortszeit steht oben rechts. Morgens gehen die Bewohner von zu Hause zur Arbe
 | Ignaris | Vulkanberge und Lavafelder mit Basaltübergängen | Schmiedebund | Glutjäger |
 | Erebus-6 | Terrassen, Kanäle und Hochhausruinen | Resonanz | Speicherwächter |
 
-Die Kampagne umfasst sieben Kapitel mit 31 Zielen, davon 14 vor dem ersten Abflug. Es gibt drei Schlussvarianten, sechs Nebenaufträge, sieben Waffen, vier Schiffvarianten und 15 Basismodule.
+Die Kampagne umfasst sieben Kapitel mit 48 Zielen, davon 16 vor dem ersten Abflug. Es gibt drei Schlussvarianten, sechs Nebenaufträge, sieben Waffen, vier Schiffvarianten und 15 Basismodule.
 
 Die 3D-Welt nutzt stilisierte, prozedural erzeugte Geometrie. Die Abbildungen aus der PDF wurden nicht übernommen. Das generierte Titelbild ist eine Illustration. Der Flug zwischen den Planeten und Meridian ist durchgehend. Beim Landen, Andocken und Starten wechselt die Szene. Schiffe teilen sich ein Innenraumlayout. Der Rover ist ein schneller Fahrmodus. Mitarbeiter werden über die Basisverwaltung simuliert. Die NPCs haben einfache Verhaltensmuster. Ausgedehnte Städte, mehrere Landezonen pro Planet, komplexe Fraktionssimulation, weitere Fahrzeuge, frei kombinierbare Einzelwände, Leitern und mehrstöckige Konstruktionen gehören zum weiteren Ausbau.
 

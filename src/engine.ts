@@ -23,7 +23,10 @@ import {
   unlock,
 } from './state.ts'
 import { worlds, ships, weapons, buildings } from './data.ts'
-import { access, blockaded, chapters, completed, contactLine, lockReason, story } from './story.ts'
+import { access, blockaded, chapters, completed, contactLine, endings, lockReason, story } from './story.ts'
+import { scenes, boreasReply, supplyHints, type Script } from './dialogue.ts'
+import { assemblies, Assembly } from './assembly.ts'
+import { Encounter } from './encounter.ts'
 import { atMission, environment, objectiveMet, taskHint, taskTarget, taskTitle } from './campaign.ts'
 import { migrate } from './save.ts'
 import { insideCave, oreYield, regrowth, caveWall, nearCave } from './geology.ts'
@@ -71,7 +74,10 @@ export class Engine {
   handCam = new T.PerspectiveCamera(63, 1, 0.01, 20)
   hands = new T.Scene()
   hand = new T.Group()
-  lamp = new T.SpotLight(0xfff4cf, 0, 55, 0.49, 0.48, 1.28)
+  lamp = new T.SpotLight(0xfff6df, 0, 65, 0.33, 0.84, 1.36)
+  lampSpill = new T.SpotLight(0xffefd2, 0, 17, 0.83, 0.9, 1.42)
+  encounter?: Encounter
+  private encounterView = ''
   blast = new T.PointLight(0xffc476, 0, 3)
   world!: World
   playing = false
@@ -114,8 +120,12 @@ export class Engine {
     const key = new T.DirectionalLight(0xffdcac, 2.5)
     key.position.set(2, 6, -3)
     this.hands.add(key)
-    this.lamp.target.position.z = -1
-    this.cam.add(this.lamp, this.lamp.target)
+    // Three.js places spotlights at (0,1,0) by default. Keep the core parallel to the view.
+    this.lamp.position.set(0.14, -0.12, -0.12)
+    this.lamp.target.position.set(0, -0.05, -14)
+    this.lampSpill.position.copy(this.lamp.position)
+    this.lampSpill.target.position.set(0, -1.65, -4.1)
+    this.cam.add(this.lamp, this.lamp.target, this.lampSpill, this.lampSpill.target)
     this.events()
     this.ui.init()
     requestAnimationFrame(this.frame)
@@ -189,7 +199,7 @@ export class Engine {
         this.saveAt = data.clock
         this.hurt = this.delay = this.scan = this.cool = this.kick = 0
         this.energy = 100
-        this.lamp.intensity = 0
+        this.lamp.intensity = this.lampSpill.intensity = 0
       },
       () => {
         this.ui.save()
@@ -412,6 +422,8 @@ export class Engine {
     }
   }
   pause() {
+    this.encounter = undefined
+    el('encounter').hidden = true
     this.paused = true
     keys.clear()
     this.fire = this.aim = false
@@ -443,6 +455,10 @@ export class Engine {
     document.addEventListener('pointerlockerror', () => (this.fallback = true))
     document.addEventListener('mousemove', (ev) => {
       if (this.paused || this.transition || (!document.pointerLockElement && !this.fallback)) return
+      if (this.encounter) {
+        this.encounter.assembly?.move(ev.movementX, ev.movementY)
+        return
+      }
       const f = this.cfg.sense * 0.000021 * (this.aim ? 0.52 : 1)
       this.s.yaw -= ev.movementX * f
       this.s.pitch = clamp(this.s.pitch - ev.movementY * f, -1.5, 1.5)
@@ -450,6 +466,10 @@ export class Engine {
     window.addEventListener('contextmenu', (ev) => ev.preventDefault())
     window.addEventListener('mousedown', (ev) => {
       if (this.paused || this.transition) return
+      if (this.encounter) {
+        if (this.encounter.assembly && !ev.button) keys.add('Mouse0')
+        return
+      }
       if (this.build >= 0) {
         if (ev.button === 0) this.place()
         else this.cancelBuild()
@@ -462,11 +482,14 @@ export class Engine {
       if (ev.button === 2) this.aim = true
     })
     window.addEventListener('mouseup', (ev) => {
-      if (!ev.button) this.fire = false
+      if (!ev.button) {
+        keys.delete('Mouse0')
+        this.fire = false
+      }
       if (ev.button === 2) this.aim = false
     })
     window.addEventListener('wheel', () => {
-      if (!this.paused && !this.transition && this.build < 0) this.choose(3)
+      if (!this.paused && !this.transition && !this.encounter && this.build < 0) this.choose(3)
     })
     window.addEventListener('keyup', (ev) => keys.delete(ev.code))
     window.addEventListener('keydown', (ev) => {
@@ -481,6 +504,21 @@ export class Engine {
             ] === this.ui.panel)
         )
           this.ui.close()
+        return
+      }
+      if (this.encounter) {
+        ev.preventDefault()
+        if (k === 'Backspace' && !this.encounter.assembly && this.encounter.page > 0) {
+          this.encounter.page--
+          this.encounter.selected = -1
+          return
+        }
+        if (k === 'Backspace' || k === 'Escape') {
+          this.closeEncounter()
+          return
+        }
+        if (this.encounter.assembly) keys.add(k)
+        this.encounter.key(k)
         return
       }
       if (ev.ctrlKey || k === 'Space' || k === 'Tab') ev.preventDefault()
@@ -508,7 +546,8 @@ export class Engine {
           this.interact()
           break
         case 'KeyF':
-          this.lamp.intensity = this.lamp.intensity ? 0 : 60
+          this.lamp.intensity = this.lamp.intensity ? 0 : 114
+          this.lampSpill.intensity = this.lamp.intensity ? 17 : 0
           break
         case 'KeyR':
           if (this.build >= 0) this.turn = (this.turn + 1) % 4
@@ -646,19 +685,64 @@ export class Engine {
     )
   }
   checkObjective() {
-    if (!objectiveMet(this.s)) return false
+    if (this.encounter || !objectiveMet(this.s)) return false
     this.next()
     return true
   }
-  resolveDialogue(choice = 0) {
+  closeEncounter() {
+    this.encounter = undefined
+    keys.clear()
+  }
+  speak(script: Script, finish?: (choice: number) => void) {
+    keys.clear()
+    this.fire = this.aim = false
+    this.encounter = new Encounter(script, (choice) => {
+      this.closeEncounter()
+      finish?.(choice)
+    })
+  }
+  beginMission(script: Script) {
+    const mission = story[this.s.step]
+    this.speak(script, (choice) => {
+      if (mission.id === 'radar') {
+        if (choice !== 2) {
+          this.notify(
+            choice === 1
+              ? 'Nur das Knacken des Eises. Versuche es höher.'
+              : 'Windrauschen. Versuche es tiefer.',
+          )
+          return
+        }
+        this.speak(boreasReply, () => this.completeInteraction(choice))
+        return
+      }
+      const parts = assemblies[mission.id]
+      if (parts) {
+        const work = new Encounter(script, () => this.completeInteraction(choice))
+        work.assembly = new Assembly(parts)
+        this.encounter = work
+        return
+      }
+      this.completeInteraction(choice)
+    })
+  }
+  updateAssembly(dt: number, pressed: Set<string>) {
+    const session = this.encounter
+    if (!session?.assembly) return
+    const previous = session.assembly.index
+    const done = session.assembly.tick(dt, pressed)
+    if (previous !== session.assembly.index) this.sound.play(230, 840, 0.22)
+    if (done) {
+      this.closeEncounter()
+      session.onFinish(0)
+    }
+  }
+  private completeInteraction(choice: number) {
     const s = this.s,
       m = story[s.step]
-    if (!atMission(s) || !m.target || this.near()?.id !== m.target || (!m.speech && m.id !== 'radar')) return
-    if (m.id === 'radar' && choice !== 2) {
-      this.notify(
-        choice === 1 ? 'Nur das Knacken des Eises. Versuche es höher.' : 'Windrauschen. Versuche es tiefer.',
-      )
-      this.ui.close()
+    if (!atMission(s) || !m.target || this.near()?.id !== m.target) return
+    if (m.id === 'archive') {
+      if (choice >= 1 && choice <= 3) this.finish(choice - 1)
       return
     }
     if (m.id === 'watch') {
@@ -668,9 +752,8 @@ export class Engine {
       s.hull = maxHull(s)
     }
     if (m.cost && !pay(s.inv, m.cost)) return
-    if (m.id === 'radar') s.logs.push('3site')
+    if (m.target === 'site' && !s.logs.includes(s.p + 'site')) s.logs.push(s.p + 'site')
     this.next()
-    this.ui.open(3)
   }
   next() {
     const done = story[this.s.step]
@@ -685,7 +768,8 @@ export class Engine {
         : opened > 0
           ? worlds[opened].name + ' freigeschaltet'
           : 'Ziel erreicht')
-    this.notify(reward + ' · +' + cr + ' CR · +150 XP')
+    const gifts = Object.entries(done.gift ?? {}).map(([item, amount]) => '+' + amount + ' ' + item)
+    this.notify([reward, ...gifts, '+' + cr + ' CR', '+150 XP'].join(' · '))
     this.ui.save()
   }
   finish(j: number) {
@@ -699,10 +783,11 @@ export class Engine {
       this.refreshGun()
     }
     this.next()
-    this.ui.open(22)
+    const [speaker, text] = endings[j]
+    this.speak({ lines: text.split(/(?<=\.) /).map((line) => ({ speaker, text: line })) })
   }
   interact() {
-    if (this.transition) return
+    if (this.transition || this.encounter) return
     const s = this.s,
       q = this.near()
     if (s.rover) {
@@ -718,13 +803,13 @@ export class Engine {
     if (q.id === s.waypoint) s.waypoint = ''
     const mission = story[s.step]
     if (atMission(s) && q.id === mission.target) {
-      if (mission.cost && !has(s.inv, mission.cost)) return this.notify(taskTitle(s))
-      if (mission.speech || mission.id === 'radar') return this.ui.open(23)
-      if (mission.id === 'archive') return this.ui.open(15)
-      if (mission.cost) pay(s.inv, mission.cost)
-      if (q.kind === 'site') s.logs.push(s.p + 'site')
-      this.next()
-      this.ui.open(3)
+      if (mission.cost && !has(s.inv, mission.cost)) {
+        const hint = supplyHints[mission.id]
+        if (hint) return this.speak({ lines: [{ speaker: q.name, text: hint }] })
+        return this.notify(taskTitle(s))
+      }
+      const script = scenes[mission.id]
+      if (script) this.beginMission(script)
       return
     }
     switch (q.kind) {
@@ -740,7 +825,14 @@ export class Engine {
         break
       }
       case 'contact':
-        this.notify(q.name + ' · ' + (contactLine(s, q.id) ?? taskTitle(s)))
+        this.speak({
+          lines: [
+            {
+              speaker: q.name,
+              text: contactLine(s, q.id) ?? 'Dein Funkgerät zeigt den aktuellen Auftrag. ' + taskTitle(s),
+            },
+          ],
+        })
         break
       case 'ship':
         if (!completed(s, 'repair')) return this.notify('Fähre beschädigt · ' + taskTitle(s))
@@ -791,7 +883,7 @@ export class Engine {
             : q.index % 3 === 2
               ? 'An den Leuchtsignalen kannst du Sauerstoff auffüllen. Mit Q findest du sie.'
               : (q.culture ?? cultures[s.p]).hint
-        this.notify(q.name + ' · ' + q.activity + ' · ' + info)
+        this.speak({ lines: [{ speaker: q.name, text: info }] })
         break
       }
       case 'survey': {
@@ -1369,6 +1461,23 @@ export class Engine {
     if (this.paused) return
     const dt = Math.min(0.062, (t - this.last) / 1000)
     this.last = t
+    const box = el('encounter')
+    if (this.encounter) {
+      this.updateAssembly(dt, keys)
+      if (this.encounter) {
+        const html = this.encounter.html()
+        if (this.encounterView !== html || box.hidden) {
+          box.innerHTML = html
+          this.encounterView = html
+        }
+        box.hidden = false
+        return
+      }
+    }
+    if (!box.hidden) {
+      box.hidden = true
+      box.replaceChildren()
+    }
     this.update(dt)
     this.renderScene()
   }

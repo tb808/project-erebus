@@ -531,22 +531,37 @@ export class World {
       mesh.userData.after = after
       this.point(id, name, x, z, mesh, 'contact', job)
     }
-    const [city, village, , , camp] = communities[p]
+    const [city, village, , , camp, , , court, avenue] = communities[p]
     if (p === 0) {
       contact('mara', 'Mara · Sanitäterin', 1, 12, 3, 0x3ac6aa)
       contact('liv', 'Liv · Pilotin', -47, -28, 1, 0xff984a, 'liv')
       contact('livHome', 'Liv · Pilotin', 6, 15, 1, 0xff984a, undefined, 'liv')
       contact('toma', 'Toma · Mechaniker', 34, 0, 2, 0xffbc43)
+      contact('elio', 'Elio · Segelbauer', avenue.x, avenue.z + 30, 2, avenue.culture.trim)
       contact('juna', 'Juna · Talwacht', city.x, city.z + 30, 5, 0x58b2ff)
       contact('enno', 'Enno · Kurier', camp.x, camp.z + 5, 0, 0xffc16a, 'enno')
       contact('ennoHome', 'Enno · Kurier', city.x, city.z + 24, 0, 0xffc16a, undefined, 'enno')
     }
     if (p === 1) {
+      contact('hadi', 'Hadi · Schichtleiter', camp.x, camp.z + 5, 0, 0xfd9941, 'miners', 'sefa')
+      contact('salia', 'Salia · Salzgilde', court.x, court.z + 30, 5, court.culture.trim)
       contact('sefa', 'Sefa · Bergfrau', -4, -65, 2, 0x41dfdc, 'sefa')
       contact('sarun', 'Sefa · Sarun', city.x, city.z + 30, 2, 0x41dfdc, undefined, 'sefa')
     }
     if (p === 2) contact('nima', 'Nima · Heilerin', city.x, city.z + 30, 3, 0xffae54)
+    if (p === 2) contact('yli', 'Yli · Sporenzüchterin', court.x, court.z + 30, 1, court.culture.trim)
     if (p === 3) contact('edda', 'Edda · Funkerin', village.x, village.z + 16, 5, 0xff993f)
+    if (p === 3) contact('yrsa', 'Yrsa · Polarfunk', court.x, court.z + 30, 2, court.culture.trim)
+    if (p === 4) {
+      contact('vika', 'Vika · Schichtleiterin', camp.x, camp.z + 5, 2, 0xffab62, 'shift')
+      contact('kord', 'Kord · Erzgiesser', avenue.x, avenue.z + 30, 2, avenue.culture.trim)
+      contact('relay', 'Vika · Schichtleiterin', city.x, city.z + 30, 2, 0xffab62, undefined, 'shift')
+    }
+    if (p === 5) {
+      contact('liael', 'Liael · Archivarin', avenue.x, avenue.z + 30, 5, avenue.culture.trim)
+      contact('orin', 'Orin · Bote', camp.x, camp.z + 5, 0, 0x83aaff, 'scribe', 'keeper')
+      contact('nevi', 'Nevi · Technikerin', city.x, city.z + 30, 2, city.culture.trim)
+    }
   }
   private *populate() {
     const p = this.s.p
