@@ -1,7 +1,8 @@
 import * as T from 'three'
 import { worlds } from './data.ts'
 import { Parts } from './models.ts'
-import { landLimit, nearbySite, rng } from './expeditions.ts'
+import { communities, inTown } from './settlements.ts'
+import { expeditions, landLimit, nearbySite, rng } from './expeditions.ts'
 export { rng }
 export const clamp = T.MathUtils.clamp
 function hash(x: number, z: number) {
@@ -21,55 +22,166 @@ function noise(x: number, z: number) {
     (hash(i, j + 1) * (1 - u) + hash(i + 1, j + 1) * u) * v
   )
 }
-export const lake = (x: number, z: number) => Math.hypot(x - 52, (z + 50) * 0.76)
-function landingHeight(x: number, z: number, p: number) {
-  const r = Math.hypot(x, z),
-    h = noise(x * 0.036 + p * 100, z * 0.036) * 4 + noise(x * 0.14, z * 0.14) * 0.6
-  const flat = Math.min(Math.hypot(x, z - 6) - 19, Math.hypot(x - 40, z) - 11, Math.hypot(x, z + 72) - 15)
-  const ridge =
-    clamp((r - 132) / 65, 0, 1) *
-    (0.42 + noise(x * 0.05, z * 0.056)) *
-    (1 - Math.abs(2 * noise(x * 0.018 + 8, z * 0.021) - 1)) ** 5 *
-    (p === 0 || p === 3 ? 36 : 19)
-  return (
-    ridge +
-    (h - 1.8) * clamp(flat / 19, 0, 1) +
-    clamp((r - 87) / 90, 0, 1) *
-      (noise(x * 0.009 + p, z * 0.009) * 65 +
-        noise(x * 0.033, z * 0.033) * 19 +
-        noise(x * 0.09, z * 0.09) * 5 -
-        6) -
-    clamp((25 - lake(x, z)) / 7, 0, 1) * 5
-  )
+export const waterLevel = [-9, -31, -4, -17, -20, -10]
+const { smoothstep: smooth, lerp: mix } = T.MathUtils
+function relief(x: number, z: number, p: number) {
+  const hills = noise(x * 0.006 + 17 * p + 4.7, z * 0.006 - 3.3) - 0.5
+  const rock = noise(x * 0.025 + 5 * p, z * 0.025 + 2) - 0.5
+  const grit = noise(x * 0.085, z * 0.085 + 13 * p) - 0.5
+  const rough = rock * 4 + grit * 0.65
+  switch (p) {
+    case 0: {
+      // River valley, two glacial lakes and a broken range along the western watershed.
+      const river = Math.abs(x - 108 - 58 * Math.sin(z * 0.012) - 14 * Math.sin(z * 0.038)) - 13
+      const bank =
+        Math.min(river, Math.hypot(x - 87, (z + 55) * 0.74) - 34, Math.hypot((x + 333) * 0.7, z - 209) - 67) +
+        rock * 5
+      const ridge = Math.abs(x + 368 + 0.41 * z + 56 * Math.sin(z * 0.017))
+      const peak = 75 * (1 - smooth(ridge, 0, 135)) * (0.73 + hills + rock * 0.26)
+      return mix(-13 + rough * 0.35, Math.max(-6, hills * 28 + rough + peak + 2), smooth(bank, -5, 23))
+    }
+    case 1: {
+      // Wind-cut mesas, parallel dunes and a deeply incised dry canyon.
+      const cut =
+        Math.abs(z - 107 - 0.34 * x - 58 * Math.sin(x * 0.017) - 16 * Math.sin(x * 0.043)) + rock * 8
+      const dune = Math.sin(z * 0.085 - x * 0.039 + 7 * hills)
+      const mesa = smooth(hills + rock * 0.14, 0.09, 0.21)
+      const shelf = 32 * mesa + 12 * hills + rough + 4 * dune * (1 - mesa)
+      const gorge = -27 + rough + 11 * smooth(cut, 13, 22)
+      const oasis = Math.hypot(x + 235, (z - 82) * 0.64)
+      return Math.min(mix(gorge, shelf, smooth(cut, 28, 51)), mix(-36, 55, smooth(oasis, 20, 76)))
+    }
+    case 2: {
+      // Braided marshes, low islands and steep jungle outcrops.
+      const branch = Math.min(
+        Math.abs(x + 99 + z * 0.32 + 58 * Math.sin(z * 0.023)),
+        Math.abs(z - 95 + 84 * Math.sin(x * 0.013 + 1.7) + 25 * Math.sin(x * 0.037)),
+      )
+      const karst = 33 * smooth(hills + 0.19 * rock, 0.13, 0.35)
+      return mix(-8 + rock * 3, hills * 17 + rough + karst, smooth(branch + rock * 12, 12, 46))
+    }
+    case 3: {
+      const axis = x * 0.83 + z * 0.55 + 27 * Math.sin(z * 0.017) + rock * 5
+      const fjord = Math.min(Math.abs(axis + 102) - 29, Math.abs(axis - 291) - 19)
+      const teeth = 0.5 - 0.5 * Math.cos(0.041 * axis + 3 * hills + 0.9 * Math.sin(z * 0.026))
+      const spine = 58 * teeth ** 3 * smooth(hills, -0.32, 0.2)
+      return mix(-22 + rough * 0.5, Math.max(-13, 32 * hills + rough * 1.6 + spine), smooth(fjord, -6, 52))
+    }
+    case 4: {
+      const seam = Math.min(
+        Math.abs(x - 96 + 0.66 * z + 23 * Math.sin(z * 0.029)),
+        Math.abs(z + 238 - 0.28 * x + 51 * Math.sin(x * 0.018)),
+        Math.abs(z - 327 + 57 * Math.sin(x * 0.03)),
+      )
+      const cones = Math.max(
+        0,
+        102 - Math.hypot(x + 207, z - 95) * 0.67,
+        81 - Math.hypot(x - 370, z + 282) * 0.52,
+        98 - Math.hypot(x + 406, z + 417) * 0.61,
+      )
+      const basalt = Math.max(-15, hills * 39 + rough * 1.8 + cones)
+      const bridge = 1 - smooth(Math.abs(Math.sin((x + z * 0.59) * 0.013)), 0.08, 0.3)
+      return mix(-25 + rough * 0.6, basalt, Math.max(bridge, smooth(seam + rock * 9, 6, 36)))
+    }
+    default: {
+      // Engineered terraces, sunken canals and orthogonal streets.
+      const canal = Math.min(Math.abs(x + 129), Math.abs(z - 184), Math.abs(x - 358), Math.abs(z + 361))
+      const platform =
+        18 * smooth(Math.sin(x * 0.014 + 1.3) + Math.cos(z * 0.021 + 3) + 3 * hills, 0.5, 0.95) -
+        6 * smooth(Math.sin(z * 0.023 + 2 * hills), 0.25, 0.65)
+      return mix(-14, platform + rough * 0.24, smooth(canal, 9, 21))
+    }
+  }
 }
-function upland(x: number, z: number, p: number) {
-  const hills = noise(x * 0.005 + p * 13, z * 0.005)
-  const detail = noise(x * 0.024, z * 0.024 + p) * 5 + noise(x * 0.08, z * 0.08) * 0.65
-  if (p === 1) return hills * 27 + Math.sin(z * 0.064 + hills * 13 + x * 0.03) * 5 + detail * 0.4
-  if (p === 2) return hills * 16 + detail * 1.4
-  if (p === 4) return 40 * Math.abs(hills - 0.44) + detail * 1.6
-  if (p === 5) return hills * 9 + detail * 0.5
-  const ridge = 1 - Math.abs(2 * noise(x * 0.008 + p, z * 0.008) - 1)
-  return hills * (p === 3 ? 55 : 36) + ridge * ridge * (p === 3 ? 16 : 9) + detail
-}
+// Level only actual footprints. Cache their elevations so a remote site never
+// creates an underwater spawn or a discontinuity across a sector boundary.
+const pads = communities.map((list, p) =>
+  list.map((t) => ({ ...t, y: Math.max(waterLevel[p] + 3, relief(t.x, t.z, p)) })),
+)
+const levels = new Map(
+  expeditions.flatMap((list, p) =>
+    list.map((site) => [site, site ? Math.max(waterLevel[p] + 2, relief(site.x, site.z, p)) : 0] as const),
+  ),
+)
 export function height(x: number, z: number, p: number) {
-  const r2 = x * x + z * z
-  if (r2 <= 110 ** 2) return landingHeight(x, z, p)
-  let y = upland(x, z, p)
+  let y = relief(x, z, p)
+  if (Math.abs(x) < 100 && Math.abs(z) < 120) {
+    const pad = Math.min(
+      Math.hypot(x, z - 6) - 20,
+      Math.hypot(x - 43, z + 2) - 11,
+      Math.hypot(x + 52, z + 30) - 10,
+      Math.hypot(x - 2, z + 74) - 16,
+      Math.hypot(x, z - clamp(z, -60, 0)) - 6,
+    )
+    y = mix(0, y, smooth(pad, 0, 24))
+  }
   const site = nearbySite(x, z, p)
   if (site) {
     const d2 = (site.x - x) ** 2 + (site.z - z) ** 2
-    if (d2 < 55 ** 2)
-      y = T.MathUtils.lerp(upland(site.x, site.z, p), y, T.MathUtils.smoothstep(Math.sqrt(d2), 20, 55))
+    if (d2 < 60 ** 2) y = mix(levels.get(site)!, y, smooth(Math.sqrt(d2), 20, 60))
   }
-  if (r2 < 186 ** 2)
-    return T.MathUtils.lerp(landingHeight(x, z, p), y, T.MathUtils.smoothstep(Math.sqrt(r2), 110, 186))
-  // Continue the skyline well beyond the playable edge.
-  return (
-    y +
-    T.MathUtils.smoothstep(Math.max(Math.abs(x), Math.abs(z)), landLimit, landLimit + 180) *
-      (30 + noise(x * 0.013, z * 0.013) * 95)
-  )
+  for (const t of pads[p]) {
+    const d2 = (x - t.x) ** 2 + (z - t.z) ** 2
+    if (d2 < (t.radius + 44) ** 2) {
+      const blend = 36 + 16 * (noise(x * 0.037, z * 0.037) - 0.5)
+      return mix(t.y, y, smooth(Math.sqrt(d2), t.radius, t.radius + blend))
+    }
+  }
+  return y
+}
+function surface(p: number) {
+  const ice = p === 3,
+    lava = p === 4
+  const material = new T.ShaderMaterial({
+    fog: true,
+    uniforms: {
+      ...T.UniformsUtils.clone(T.UniformsLib.fog),
+      clock: { value: 0 },
+      tint: { value: new T.Color(worlds[p].water) },
+      sunlight: { value: 1 },
+    },
+    vertexShader: `
+      varying vec3 at;
+      #include <fog_pars_vertex>
+      void main(){
+        at=(modelMatrix*vec4(position,1.)).xyz;
+        vec4 mvPosition=viewMatrix*vec4(at,1.);
+        gl_Position=projectionMatrix*mvPosition;
+        #include <fog_vertex>
+      }`,
+    fragmentShader: `
+      varying vec3 at;
+      uniform float clock, sunlight;
+      uniform vec3 tint;
+      #include <fog_pars_fragment>
+      float hash(vec2 p){return fract(sin(dot(p,vec2(12.9898,78.233)))*43758.5453);}
+      float field(vec2 p){
+        vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);
+        return mix(mix(hash(i),hash(i+vec2(1.,0.)),f.x),mix(hash(i+vec2(0.,1.)),hash(i+1.),f.x),f.y);
+      }
+      void main(){
+        vec2 uv=at.xz;
+        float t=clock*${ice ? '0.0' : lava ? '0.16' : '0.48'};
+        float flow=field(uv*.27+vec2(.1,t*.4));
+        float ripple=field(uv*vec2(.64,1.9)+vec2(flow*2.,t))*.45+flow*.55;
+        float rim=pow(1.-abs(normalize(cameraPosition-at).y),3.);
+        ${
+          lava
+            ? `vec3 c=mix(vec3(.09,.018,.009),tint*1.6,smoothstep(.3,.59,ripple))+vec3(.75,.55,.04)*smoothstep(.55,.8,ripple);`
+            : ice
+              ? `vec3 c=mix(tint,vec3(.86,.97,1.),.24+flow*.5+.22*smoothstep(.47,.5,ripple)) * sunlight;`
+              : `vec3 c=(mix(tint*(.48+ripple*.65),vec3(.65,.83,.91),rim*.52)+vec3(.6)*smoothstep(.72,.9,ripple))*sunlight;`
+        }
+        gl_FragColor=vec4(c,1.);
+        #include <colorspace_fragment>
+        #include <fog_fragment>
+      }`,
+  })
+  const sheet = new T.Mesh(new T.PlaneGeometry(2360, 2360), material)
+  sheet.renderOrder = 1
+  sheet.rotation.x = -Math.PI / 2
+  sheet.position.y = waterLevel[p]
+  return sheet
 }
 export function skyDome(p: number) {
   const w = worlds[p]
@@ -81,11 +193,20 @@ export function skyDome(p: number) {
       uniforms: {
         top: { value: new T.Color(w.sky) },
         haze: { value: new T.Color(w.haze) },
+        moon: {
+          value: new T.Vector4(
+            [-0.53, 0.16, -0.27, -0.72, 0.34, -0.15][p],
+            [0.42, 0.36, 0.53, 0.27, 0.4, 0.52][p],
+            -1,
+            [0.244, 0.106, 0.32, 0.19, 0.15, 0.35][p],
+          ),
+        },
+        rim: { value: new T.Color(w.accent) },
         day: { value: 1 },
         time: { value: 0 },
       },
       vertexShader: `varying vec3 v;void main(){v=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
-      fragmentShader: `varying vec3 v;uniform vec3 top,haze;uniform float day,time;
+      fragmentShader: `varying vec3 v;uniform vec3 top,haze,rim;uniform vec4 moon;uniform float day,time;
   float rand(vec2 p){return fract(sin(dot(p,vec2(41.1,471.7)))*43758.54);}
   float n(vec2 p){vec2 i=floor(p),f=fract(p); f=f*f*(3.-2.*f);return mix(mix(rand(i),rand(i+vec2(1,0)),f.x),mix(rand(i+vec2(0,1)),rand(i+1.),f.x),f.y);}
   float fb(vec2 p){return .51*n(p)+.26*n(p*2.2)+.13*n(p*4.7)+.066*n(p*9.6)+.033*n(p*19.);}
@@ -93,10 +214,10 @@ export function skyDome(p: number) {
    vec3 d=normalize(v);float h=max(0.,d.y);
    vec3 c=mix(haze,top,pow(smoothstep(0.,.77,h),.33))*day;
    c+=vec3(.5,.72,1.)*step(.998,rand(floor(d.xy*1100.)))*(1.-day);
-   vec3 q=d-normalize(vec3(-.53,.42,-1.));float r=length(q)/.244;
+   vec3 q=(d-normalize(moon.xyz))/moon.w;float r=length(q);
    if(r<1.){
-    float a=sqrt(1.-r*r);float sun=max(.0,dot(vec3(q.xy*4.,a),vec3(.8,.4,-.12)));
-    c=mix(c,vec3(.07,.13,.21)*day+vec3(.85,.87,.87)*sun*(.46+.8*fb(q.xy*45.))+vec3(.3,.56,.92)*pow(1.-a,2.),.62);
+    float a=sqrt(1.-r*r);float sun=max(.0,dot(vec3(q.xy,a),vec3(.8,.4,-.12)));
+    c=mix(c,vec3(.07,.13,.21)*day+mix(vec3(.87),rim,.32)*sun*(.46+.8*fb(q.xy*11.))+rim*pow(1.-a,2.),.62);
    }
    vec2 uv=d.xz/(h+.04)*1.5+vec2(time*.004,0.);
    float clouds=smoothstep(.46,.81,fb(uv+fb(uv*.8)))*smoothstep(.025,.17,h);
@@ -125,14 +246,55 @@ function grit(random: () => number) {
   t.needsUpdate = true
   return t
 }
+function groundCover(p: number) {
+  if (p === 5) return
+  const m = new Parts()
+  for (let j = 0; j < 6; j++) {
+    const a = j * 2.4,
+      x = 0.48 * Math.cos(a),
+      z = 0.48 * Math.sin(a),
+      h = 0.46 + 0.1 * j
+    if (!p || p === 1) {
+      m.put(
+        new T.OctahedronGeometry(1).scale(0.135, h, 0.11),
+        p === 1 ? 0x69917a : 0x526729,
+        x,
+        h * 0.49,
+        z,
+        0,
+        -a,
+        -0.79,
+      )
+      if (j % 2 === 0) m.put(new T.IcosahedronGeometry(0.104), p ? 0xff8644 : 0xffcd56, x, h + 0.1, z)
+    } else if (p === 2) {
+      m.tube(0x84eac5, x, h * 0.5, z, 0.065, h, 0, 0, 0.04, 5)
+      m.tube(j % 2 ? 0xec60de : 0x9246bb, x, h, z, 0.35, 0.32, 0, 0, 0.06, 7)
+      m.tube(0xffbafa, x, h - 0.15, z, 0.35, 0.059, 0, 0, 0.35, 7)
+    } else if (p === 3) {
+      m.put(
+        new T.OctahedronGeometry(1).scale(0.18, h * 1.29, 0.19),
+        j % 2 ? 0x8ddfff : 0x67b7da,
+        x,
+        h * 0.5,
+        z,
+        0,
+        -a,
+        -0.51,
+      )
+    } else {
+      m.tube(0x221e2c, x, h * 0.4, z, 0.27, h, 0, 0, 0.195, 6)
+      m.tube(0xff7023, x, h * 0.78, z, 0.219, 0.091, 0, 0, 0.219, 6)
+    }
+  }
+  return (m.done().children[0] as T.Mesh).geometry
+}
 export function terrain(
   scene: T.Scene,
   p: number,
   density: number,
   block: (x: number, z: number, w: number, d: number, h: number) => void,
 ) {
-  // Original random states just before grit(), so the landing area's rocks,
-  // trees and ore stay in place around bases in existing saves.
+  // Stable per-planet seeds for the landing zone.
   const rand = rng([2674460471, 2278806615, 2958952676, 3639098737, 24277502, 704423563][p]),
     w = worlds[p],
     green = p === 0 || p === 2
@@ -145,9 +307,32 @@ export function terrain(
     stone = new T.Color(w.stone),
     snow = new T.Color(0xe4eeff)
   const c = new T.Color(),
+    ember = new T.Color(0xab3515),
     path = new T.Color(0xb39a73)
-  const tiles: { x: number; z: number; ground: T.Mesh; decor: T.Group }[] = []
-  // Stretch the outermost row into the distant mountains, retaining matching edges.
+  const tiles: { x: number; z: number; decor: T.Group }[] = []
+  // Cache the two-metre grid. Interpolate the same triangle as PlaneGeometry,
+  // especially where the canyon rims and banks curve sharply between vertices.
+  const stride = landLimit + 1
+  const elevations = new Float32Array(stride * stride)
+  function sample(x: number, z: number) {
+    if (Math.max(Math.abs(x), Math.abs(z)) >= landLimit) return height(x, z, p)
+    const u = (x + landLimit) / 2,
+      v = (z + landLimit) / 2
+    const i = Math.floor(u),
+      j = Math.floor(v),
+      a = u - i,
+      b = v - j
+    const k = j * stride + i
+    const right = elevations[k + 1],
+      bottom = elevations[k + stride]
+    if (a + b <= 1) {
+      const y = elevations[k]
+      return y + (right - y) * a + (bottom - y) * b
+    }
+    const y = elevations[k + stride + 1]
+    return y + (bottom - y) * (1 - a) + (right - y) * (1 - b)
+  }
+  // Continue each biome past the playable area, retaining matching tile edges.
   function axis(i: number) {
     if (i === -extent - 1) return { start: -landLimit - size * 5, width: size * 5 }
     return { start: i * size, width: i === extent ? size * 5 : size }
@@ -166,9 +351,14 @@ export function terrain(
           z = cz + a.getZ(i),
           h = height(x, z, p)
         a.setY(i, h)
+        if (Math.abs(x) <= landLimit && Math.abs(z) <= landLimit)
+          elevations[((z + landLimit) * stride + x + landLimit) / 2] = h
         const grain = hash(x, z)
-        c.copy(soil).lerp(stone, clamp((h - 15) * 0.024 + noise(x * 0.035, z * 0.035) * 0.7, 0, 1))
+        c.copy(soil).lerp(stone, clamp((h - 7) * 0.021 + noise(x * 0.035, z * 0.035) * 0.67, 0, 1))
         if (p === 0 && h > 32) c.lerp(snow, clamp((h - 32) * 0.065 + grain * 0.22, 0, 1))
+        if (p === 1 && (h < -8 || h > 12)) c.lerp(stone, 0.42 + 0.34 * Math.sin(h * 1.35))
+        if (p === 4 && h < -9) c.lerp(ember, smooth(-h, 9, 22))
+        if (green && h < waterLevel[p] + 2) c.lerp(path, smooth(waterLevel[p] - h, -2, 1))
         if (green && z < 21 && z > -89) {
           const trail = Math.abs(x - Math.sin(z * 0.09) * 3)
           c.lerp(path, clamp((3.6 - trail) / 2, 0, 0.96))
@@ -182,22 +372,15 @@ export function terrain(
       ground.receiveShadow = true
       const decor = new T.Group()
       scene.add(ground, decor)
-      tiles.push({ x: cx, z: cz, ground, decor })
+      // Let the camera frustum cull the continuous terrain. Hiding individual
+      // ground tiles by distance leaves gaps in front of the distant ridges.
+      tiles.push({ x: cx, z: cz, decor })
     }
-  const water = new T.Mesh(
-    new T.CircleGeometry(26, 64),
-    new T.MeshPhongMaterial({
-      color: w.water,
-      shininess: 95,
-      specular: 0xa0efff,
-      emissive: p === 4 ? w.water : 0,
-    }),
-  )
-  water.rotation.x = -Math.PI / 2
-  water.scale.y = 1 / 0.76
-  water.position.set(52, -1.62, -50)
+  const water = surface(p)
   scene.add(water)
   const obj = new T.Object3D()
+  const wind = { value: 0 }
+  const detail = groundCover(p)
   let grass: T.BufferGeometry | undefined
   const grassBatches: T.InstancedMesh[] = []
   function scatter(
@@ -215,6 +398,16 @@ export function terrain(
       vertexColors: !!geo.attributes.color,
     })
     const mesh = new T.InstancedMesh(geo, mat, n)
+    if (geo === grass)
+      mat.onBeforeCompile = (shader) => {
+        shader.uniforms.wind = wind
+        shader.vertexShader =
+          'uniform float wind;\n' +
+          shader.vertexShader.replace(
+            '#include <begin_vertex>',
+            '#include <begin_vertex>\ntransformed.x+=position.y*.31*sin(wind+instanceMatrix[3].x*.81+instanceMatrix[3].z*.49);',
+          )
+      }
     mesh.castShadow = shadow
     mesh.receiveShadow = true
     let j = 0
@@ -227,7 +420,7 @@ export function terrain(
       mesh.setColorAt(j++, new T.Color(k, k, k))
     }
     mesh.count = j
-    if (geo === grass) grassBatches.push(mesh)
+    if (geo === grass || geo === detail) grassBatches.push(mesh)
     parent.add(mesh)
   }
   function clear(x: number, z: number) {
@@ -237,7 +430,8 @@ export function terrain(
       Math.hypot(x - 40, z) < 13 ||
       Math.hypot(x, z + 72) < 18 ||
       Math.hypot(x + 52, z + 30) < 13 ||
-      lake(x, z) < 25
+      sample(x, z) < waterLevel[p] + 0.4 ||
+      inTown(x, z, p, 3)
     )
   }
   scatter(new T.DodecahedronGeometry(1, 0), 1800, w.stone, (i) => {
@@ -246,7 +440,7 @@ export function terrain(
     if (clear(x, z)) return
     const k = (i % 8 === 0 ? 2.9 : 0.59) * rand() + 0.12,
       h = k * (p === 1 ? 3.45 : 0.92)
-    obj.position.set(x, height(x, z, p) - h * 0.21, z)
+    obj.position.set(x, sample(x, z) - h * 0.21, z)
     obj.scale.set(k, h, k * 0.89)
     obj.rotation.z = rand() * 0.31
     if (h > 0.85) block(x, z, k * 1.45, k * 1.45, h * 0.72)
@@ -269,7 +463,7 @@ export function terrain(
           0.04,
           7,
         )
-        for (let j = 0; j < 12; j++) {
+        for (let j = 0; j < 7; j++) {
           const r = (1.24 - i * 0.15) * (0.74 + 0.4 * rand())
           const a = j * 2.4 + i
           m.put(
@@ -281,22 +475,20 @@ export function terrain(
           )
         }
       } else
-        m.ball(
+        m.put(
+          new T.IcosahedronGeometry(1, 1).scale(2.7, 1.6, 2.5),
           i % 2 ? 0x14744b : 0x205156,
           Math.sin(i * 2) * 1.4,
           6 + i * 0.42,
           Math.cos(i * 2) * 1.4,
-          2.7,
-          1.6,
-          2.5,
         )
     }
     scatter((m.done().children[0] as T.Mesh).geometry, density * (p ? 22 : 15), 0xffffff, () => {
       const x = rand() * 260 - 130,
         z = rand() * 260 - 130
-      if (clear(x, z) || noise(x * 0.036, z * 0.036) < 0.33 || landingHeight(x, z, p) > 21) return
+      if (clear(x, z) || noise(x * 0.036, z * 0.036) < 0.33 || sample(x, z) > 21) return
       const k = (rand() * 0.95 + 0.47) * (p === 2 ? 1.48 : 1)
-      obj.position.set(x, height(x, z, p) - 0.47, z)
+      obj.position.set(x, sample(x, z) - 0.47, z)
       obj.scale.setScalar(k)
       block(x, z, k * 0.45, k * 0.45, k * 6)
       return rand() * 0.68 + 0.62
@@ -318,21 +510,34 @@ export function terrain(
       () => {
         const x = rand() * 110 - 55,
           z = rand() * 110 - 65
-        if (Math.abs(x - 3 * Math.sin(z * 0.09)) < 2 || lake(x, z) < 23) return
-        obj.position.set(x, height(x, z, p) - 0.08, z)
+        if (Math.abs(x - 3 * Math.sin(z * 0.09)) < 2 || sample(x, z) < waterLevel[p]) return
+        obj.position.set(x, sample(x, z) - 0.08, z)
         obj.scale.setScalar(rand() + 0.52)
         return 0.48 + rand() * 0.69
       },
       false,
     )
   }
+  const tower = new Parts()
+  tower.box(0x38344f, 0, 0, 0, 0.96, 1, 0.96)
+  tower.box(0x262740, 0, 0.51, 0, 0.68, 0.09, 0.68)
+  for (const s of [-1, 1]) {
+    tower.box(0x9876b4, 0.46 * s, -0.04, 0.46 * s, 0.12, 0.95, 0.12)
+    tower.box(0x73eaeb, 0.48 * s, 0.08, 0.5 * s, 0.045, 0.63, 0.05)
+    for (let i = 0; i < 7; i++) {
+      const y = i * 0.105 - 0.31
+      tower.box(i % 3 ? 0x15142c : 0x728cae, 0, y, s * 0.48, 0.82, 0.036, 0.024)
+      tower.box(i % 3 ? 0x15142c : 0x728cae, s * 0.48, y, 0, 0.024, 0.036, 0.82)
+    }
+  }
+  const ruin = (tower.done().children[0] as T.Mesh).geometry
   if (p === 5)
-    scatter(new T.BoxGeometry(), 360, 0x413e5c, () => {
+    scatter(ruin, 280, 0xffffff, () => {
       const x = rand() * 300 - 150,
         z = rand() * 300 - 150
       if (clear(x, z)) return
       const h = rand() * 66 + 9
-      obj.position.set(x, height(x, z, p) + h * 0.44, z)
+      obj.position.set(x, sample(x, z) + h * 0.44, z)
       obj.scale.set(7, h, 7)
       obj.rotation.y = 0
       block(x, z, 7, 7, h)
@@ -359,7 +564,7 @@ export function terrain(
   }
   const grove = green ? (tree.done().children[0] as T.Mesh).geometry : undefined
   const rock = new T.DodecahedronGeometry(1)
-  const spire = p === 5 ? new T.BoxGeometry() : new T.CylinderGeometry(p === 3 ? 0.02 : 0.66, 1, 1, 6)
+  const spire = p === 5 ? ruin : new T.CylinderGeometry(p === 3 ? 0.02 : 0.66, 1, 1, 6)
   for (const { x: cx, z: cz, decor } of tiles) {
     if (Math.abs(cx) > landLimit || Math.abs(cz) > landLimit) continue
     const random = rng(197 + p * 997 + cx * 8191 + cz)
@@ -381,7 +586,9 @@ export function terrain(
           if (Math.max(Math.abs(x), Math.abs(z)) < radius) return
           const site = nearbySite(x, z, p)
           if (site && (x - site.x) ** 2 + (z - site.z) ** 2 < 23 ** 2) return
-          return place(x, z, height(x, z, p))
+          const h = sample(x, z)
+          if (h <= waterLevel[p] || inTown(x, z, p, 4)) return
+          return place(x, z, h)
         },
         shadow,
         decor,
@@ -409,7 +616,7 @@ export function terrain(
         p ? 0x38af80 : 0xa3aa45,
         60,
         (x, z, y) => {
-          if ((!p && y > 34) || lake(x, z) < 25) return
+          if (!p && y > 34) return
           obj.position.set(x, y - 0.1, z)
           obj.scale.setScalar(0.85 + random() * 1.4)
           return 0.49 + random() * 0.65
@@ -417,25 +624,49 @@ export function terrain(
         false,
       )
     } else {
-      scatterTile(spire, p === 5 ? 42 : 24, p === 3 ? 0x9fdfff : w.stone, 150, (x, z, y) => {
-        if (noise(x * 0.015, z * 0.015) < 0.47) return
-        const city = p === 5,
-          width = city ? 5 + random() * 6 : 1 + random() * 2.5
-        const h = (city ? 56 : p === 1 ? 16 : 10) * random() + 4
-        obj.position.set(x, y + h * 0.5 - 1.5, z)
-        obj.scale.set(width, h, width)
-        if (city) obj.rotation.y = 0
-        const d = city ? width : width * 1.5
-        block(x, z, d, d, h - 1.5)
-        return 0.46 + random() * 0.78
-      })
+      scatterTile(
+        spire,
+        p === 5 ? 42 : 24,
+        p === 5 ? 0xffffff : p === 3 ? 0x9fdfff : w.stone,
+        150,
+        (x, z, y) => {
+          if (noise(x * 0.015, z * 0.015) < 0.47) return
+          const city = p === 5,
+            width = city ? 5 + random() * 6 : 1 + random() * 2.5
+          const h = (city ? 56 : p === 1 ? 16 : 10) * random() + 4
+          obj.position.set(x, y + h * 0.5 - 1.5, z)
+          obj.scale.set(width, h, width)
+          if (city) obj.rotation.y = 0
+          const d = city ? width : width * 1.5
+          block(x, z, d, d, h - 1.5)
+          return 0.46 + random() * 0.78
+        },
+      )
+    }
+    if (detail && density > 0) {
+      scatterTile(
+        detail,
+        density * 2,
+        0xffffff,
+        0,
+        (x, z, y) => {
+          if (Math.max(Math.abs(x), Math.abs(z)) < 100 && clear(x, z)) return
+          if (noise(x * 0.047, z * 0.047) < 0.34) return
+          const k = 0.38 + random() ** 2 * (p === 3 ? 2.4 : 1.15)
+          obj.position.set(x, y - 0.08, z)
+          obj.scale.setScalar(k)
+          return 0.75 + random() * 0.58
+        },
+        false,
+      )
     }
   }
-  function update(cam: T.Vector3, range: number) {
+  function update(cam: T.Vector3, range: number, time: number, day: number) {
+    wind.value = time * 2.6
+    water.material.uniforms.clock.value = time
+    water.material.uniforms.sunlight.value = day
     for (const tile of tiles) {
       const d2 = (tile.x - cam.x) ** 2 + (tile.z - cam.z) ** 2
-      tile.ground.visible =
-        d2 < (range * 1.7 + 80) ** 2 || Math.max(Math.abs(tile.x), Math.abs(tile.z)) > landLimit
       tile.decor.visible = d2 < (range + 72) ** 2
     }
   }
@@ -452,5 +683,5 @@ export function terrain(
       }
     }
   }
-  return { update, clearPad }
+  return { update, clearPad, sample }
 }

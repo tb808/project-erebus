@@ -102,6 +102,87 @@ test('Module und Schiffe haben gültige Geometrie und freie Eingänge', () => {
   assert.equal(new Set(lengths).size, ships.length)
 })
 import { expeditions, landLimit, mapPercent } from '../src/expeditions.ts'
+import { communities, cultures } from '../src/settlements.ts'
+import { height, waterLevel } from '../src/terrain.ts'
+import { dayLength, localHour, localTime } from '../src/state.ts'
+import { storey, threshold, liftX, liftZ, furnishings } from '../src/interiors.ts'
+
+function checkHouseholds(world, e) {
+  const s = world.s
+  const initial = localHour(s)
+  const atHour = (hour) => {
+    s.clock = (dayLength(s.p) * ((hour + 24 - initial) % 24)) / 24
+    world.updateResidents()
+  }
+  assert.equal(world.houses.length, 45)
+  assert.equal(world.residents.length, world.houses.length)
+  for (const house of world.houses) {
+    const { x, y, z, facing, floors } = house
+    assert.equal(house.rooms.length, floors)
+    for (let dz = -4; dz <= 4; dz += 0.25) {
+      assert.ok(!world.solid(x, z + dz, y + threshold))
+    }
+    assert.ok(world.solid(x + 3.3, z, y + threshold))
+    for (let i = 0; i < floors; i++) {
+      const base = y + i * storey + threshold
+      assert.ok(Math.abs(world.floor(x, z, base) - base) < 1e-6)
+      assert.ok(!world.solid(x, z, base))
+      assert.equal(world.inside(x, z, base).floor, i)
+      if (i) assert.ok(world.solid(x, z + 3.35, base))
+      for (const f of furnishings) assert.ok(world.solid(x + f.x * facing, z + f.z * facing, base))
+      if (floors === 1) continue
+      Object.assign(s, { x: x + liftX * facing, y: base, z: z + liftZ * facing })
+      assert.ok(!world.solid(s.x, s.z, s.y))
+      assert.equal(e.near()?.kind, 'lift')
+      e.interact()
+      assert.equal(world.inside(s.x, s.z, s.y).floor, (i + 1) % floors)
+    }
+  }
+  atHour(1.01)
+  assert.equal(localTime(s), '01:00')
+  for (const { q, plan, x, z } of world.residents) {
+    assert.equal(q.activity, 'Schlafen')
+    assert.ok(world.inside(q.pos.x, q.pos.z, q.pos.y))
+    assert.equal(q.pos.x, x + plan.home.x - 2.28 * plan.home.facing)
+    assert.equal(q.pos.z, z + plan.home.z - 0.53 * plan.home.facing)
+    const activities = new Set()
+    let previous
+    for (let m = 0; m < 1440; m++) {
+      const pos = plan.at(m / 60)
+      activities.add(pos.activity)
+      if (previous) assert.ok(Math.hypot(pos.x - previous.x, pos.z - previous.z) < 2.7, q.id)
+      previous = pos
+      if (m % 5 === 0 && pos.moving) {
+        const a = x + pos.x,
+          b = z + pos.z
+        assert.ok(!world.solid(a, b, world.ground(a, b) + threshold), q.id + ' · ' + m)
+      }
+    }
+    for (const activity of ['Arbeitsweg', plan.task, 'Heimweg', 'Schlafen'])
+      assert.ok(activities.has(activity))
+  }
+  atHour(12)
+  const saved = world.residents.map(({ q }) => q.pos.clone())
+  atHour(18)
+  atHour(12)
+  world.residents.forEach(({ q }, i) => assert.deepEqual(q.pos, saved[i]))
+  return atHour
+}
+
+test('Jede Welt hat eigenes Relief, Tiefen und Hochflächen bis zum Kartenrand', () => {
+  assert.equal(new Set(cultures.map((c) => c.people)).size, worlds.length)
+  for (const [p, w] of worlds.entries()) {
+    const outer = []
+    for (let x = -640; x <= 640; x += 10)
+      for (let z = -640; z <= 640; z += 10) {
+        if (Math.max(Math.abs(x), Math.abs(z)) >= 480) outer.push(height(x, z, p))
+      }
+    assert.ok(Math.min(...outer) < -4, w.name)
+    assert.ok(Math.max(...outer) > 8, w.name)
+    assert.equal(height(-10, 4, p), 0)
+    assert.equal(height(0, -71, p), 0)
+  }
+})
 
 test('Treffer, Sichtlinie, Munitionsverbrauch und Bossbelohnung', () => {
   const s = fresh()
@@ -206,6 +287,60 @@ test('Landegebiete, begehbare Module, Ressourcen und Ziele', () => {
       sound: { play() {} },
       notify() {},
     })
+    assert.ok(world.herd.length > 120 && world.herd.some((a) => a.q.id === 'animal0'))
+    const atHour = checkHouseholds(world, e)
+    assert.deepEqual(
+      communities[p].map((c) => c.kind),
+      ['city', 'village', 'village', 'village', 'camp', 'camp', 'camp'],
+    )
+    for (const town of communities[p]) {
+      const { x, z, id, kind } = town
+      const y = world.ground(x, z)
+      assert.ok(y > waterLevel[p])
+      assert.equal(world.ground(x, z + 15), y)
+      assert.equal(world.solid(x, z + 5, y), false, town.name)
+      if (kind === 'camp') {
+        const guards = world.enemies.filter((q) => q.id.startsWith(id + 'guard'))
+        assert.equal(guards.length, 4)
+        for (const q of guards) assert.ok(!world.solid(q.pos.x, q.pos.z, q.pos.y))
+      } else {
+        atHour(8.5)
+        const residents = world.points.filter((q) => q.kind === 'resident' && q.id.startsWith(id))
+        assert.ok(residents.length >= 6)
+        world.update(new Vector3(x, y + 1.7, z), 0.1)
+        const person = residents[0],
+          before = person.pos.clone()
+        s.clock += 0.2
+        world.update(new Vector3(x, y + 1.7, z), 0.2)
+        assert.ok(before.distanceTo(person.pos) > 0.1)
+        Object.assign(s, { x: person.pos.x, y: person.pos.y, z: person.pos.z })
+        assert.equal(e.near()?.id, person.id)
+        let message = ''
+        e.notify = (txt) => {
+          message = txt
+        }
+        e.interact()
+        assert.ok(message.includes(cultures[p].people))
+        const vendor = world.points.find((q) => q.id === id + 'market')
+        Object.assign(s, { x: vendor.pos.x, z: vendor.pos.z })
+        assert.ok(e.canTrade())
+        assert.ok(!world.solid(s.x, s.z, y))
+      }
+    }
+    const [x, z] = [
+      [87, -55],
+      [-235, 82],
+      [-99, 0],
+      [-123, 0],
+      [96, 0],
+      [-129, 0],
+    ][p]
+    assert.ok(world.ground(x, z) < waterLevel[p], w.name)
+    Object.assign(s, { x, y: waterLevel[p] - 6, z })
+    e.move(0)
+    assert.equal(s.y, p === 3 ? waterLevel[p] : waterLevel[p] - 1.21)
+    if (!p) assert.ok(!world.canBuild(x, z))
+    world.update(new Vector3(0, 1.7, 18), 0.1)
     for (const q of sites) {
       const { x, y, z } = q.pos
       assert.ok(Math.max(Math.abs(x), Math.abs(z)) < landLimit - 20)

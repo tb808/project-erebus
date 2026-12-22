@@ -1,5 +1,5 @@
 import { expeditions, landLimit, mapPercent } from './expeditions.ts'
-import { height, lake } from './terrain.ts'
+import { height, waterLevel } from './terrain.ts'
 import type { Interface } from './ui.ts'
 import type { Point } from './world.ts'
 
@@ -12,7 +12,16 @@ export function surfaceMap(ui: Interface) {
   }
   const position = (x: number, z: number) => `left:${mapPercent(x)}%;top:${mapPercent(z)}%`
   const distance = (q: Point) => Math.round(Math.hypot(s.x - q.pos.x, s.z - q.pos.z))
-  const symbols: Record<string, string> = { ship: '◆', site: '✦', shop: '+', wreck: '×', base: '▪' }
+  const symbols: Record<string, string> = {
+    ship: '◆',
+    site: '✦',
+    shop: '+',
+    wreck: '×',
+    base: '▪',
+    city: '▥',
+    village: '⌂',
+    camp: '▲',
+  }
   const targets = world.points.filter((q) => q.kind === 'survey' || symbols[q.kind])
   const sites = targets.filter((q) => q.kind === 'survey')
   const completed = sites.filter((q) => s.logs.includes(q.id)).length
@@ -25,7 +34,7 @@ export function surfaceMap(ui: Interface) {
       const title = q.name + ' · ' + distance(q) + ' m'
       const offset = sector && distance(q) < 75 ? (s.z < q.pos.z ? ' below' : ' above') : ''
       return `<div class="surface-pin${offset}" style="${position(q.pos.x, q.pos.z)}" title="${title}">
-      ${button(label, navigate(q.id), false, (sector ? 'sector' : 'local-pin') + css, title)}
+      ${button(label, navigate(q.id), false, (sector ? 'sector' : 'local-pin ' + q.kind) + css, title)}
     </div>`
     })
     .join('')
@@ -34,7 +43,7 @@ export function surfaceMap(ui: Interface) {
       `<span>${symbols[q.kind] || (s.logs.includes(q.id) ? '✓' : '◇')}</span>${q.name}<small>${distance(q)} m</small>`,
       navigate(q.id),
       false,
-      q.id === s.waypoint ? 'active' : '',
+      q.kind + (q.id === s.waypoint ? ' active' : ''),
     )
   return `<div class="surface-grid">
     <div>
@@ -69,6 +78,14 @@ export function drawRelief(canvas: HTMLCanvasElement, p: number) {
   if (!ctx) return
   const n = canvas.width,
     pixels = ctx.createImageData(n, n)
+  const palette = [
+    [0.85, 1.34, 0.77],
+    [1.8, 1, 0.39],
+    [0.38, 1.36, 1],
+    [1.25, 1.57, 1.7],
+    [1.6, 0.71, 0.48],
+    [1.2, 0.8, 1.69],
+  ]
   const row = new Float32Array(n)
   for (let j = 0; j < n; j++) {
     let left = 0
@@ -77,10 +94,17 @@ export function drawRelief(canvas: HTMLCanvasElement, p: number) {
         z = (((j + 0.5) * 2) / n - 1) * landLimit
       const h = height(x, z, p)
       const slope = i && j ? 2 * h - row[i] - left : 0
-      const bright = 24 + h * 0.85 + slope * 12 + (Math.abs(h % 5) < 0.38 ? 14 : 0)
+      const bright = 38 + h * 0.77 + slope * 12 + (Math.abs(h % 5) < 0.38 ? 14 : 0)
       const index = (j * n + i) * 4
-      if (lake(x, z) < 23) pixels.data.set([27, 109, 148, 255], index)
-      else pixels.data.set([bright * 0.63, bright + 20, bright + 24, 255], index)
+      if (h < waterLevel[p])
+        pixels.data.set(
+          p === 4 ? [255, 83, 24, 255] : p === 3 ? [119, 211, 236, 255] : [22, 114, 160, 255],
+          index,
+        )
+      else {
+        const tint = palette[p]
+        pixels.data.set([bright * tint[0] + 10, bright * tint[1] + 15, bright * tint[2] + 22, 255], index)
+      }
       row[i] = left = h
     }
   }

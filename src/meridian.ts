@@ -1,17 +1,6 @@
 import * as T from 'three'
-import {
-  Parts,
-  actor,
-  blue,
-  dark,
-  gray,
-  white,
-  black,
-  orange,
-  nameplate,
-  shuttle,
-  weaponModel,
-} from './models.ts'
+import { Parts, blue, dark, gray, white, black, orange, nameplate, shuttle, weaponModel } from './models.ts'
+import { person, pose } from './characters.ts'
 import { planetMaterial } from './orbit.ts'
 import type { World } from './world.ts'
 
@@ -133,7 +122,7 @@ function kiosk(index: number) {
   }
   const obj = m.done()
   nameplate(obj, name, color, 5.66, 0.83, 3.82, 3.22, false)
-  const clerk = actor('npc', color)
+  const clerk = person(0, 0, false, color)
   clerk.position.z = 0.7
   obj.add(clerk)
   for (const j of sides) {
@@ -282,27 +271,17 @@ export function bazaar(world: World) {
   hallMesh.traverse((mesh) => (mesh.castShadow = false))
   scene.add(hallMesh)
   const guests = Array.from({ length: 10 }, (_, i) => {
-    const guest = actor('visitor', stores[i % stores.length].color)
-    const legs = sides.map((side) => {
-      const limb = new Parts()
-      limb.box(dark, 0, -0.43, 0, 0.26, 0.87, 0.29, 0, 0, 0, 0.055)
-      limb.box(black, 0, -0.86, 0.05, 0.28, 0.17, 0.43, 0, 0, 0, 0.04)
-      const leg = limb.done()
-      leg.position.set(0.17 * side, 0.95, 0)
-      guest.add(leg)
-      return leg
-    })
+    const guest = person(i % 6, i, false, stores[i % stores.length].color)
     guest.scale.setScalar(0.85 + 0.05 * (i % 4))
     scene.add(guest)
-    return { guest, legs }
+    return guest
   })
   return (time: number) => {
     globe.rotation.y = time * 0.17
-    for (const [i, { guest, legs }] of guests.entries()) {
+    for (const [i, guest] of guests.entries()) {
       const a = time * 0.06 + (i * Math.PI) / 5
       const stride = Math.sin(time * 5 + i) * (0.09 + 0.25 * Math.abs(Math.cos(a)))
-      legs[0].rotation.x = stride
-      legs[1].rotation.x = -stride
+      pose(guest, time + i, stride)
       guest.position.set(4.55 * Math.cos(a), -stride * stride * 0.3, -9 + 24 * Math.sin(a))
       guest.rotation.y = Math.atan2(-4.55 * Math.sin(a), 24 * Math.cos(a))
     }

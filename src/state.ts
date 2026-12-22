@@ -96,7 +96,14 @@ export function unlock(s: Game, i: number) {
   }
   s.gun = i
 }
-export const daylight = (s: Game, p = s.p) => Math.sin(s.clock / (85 + 8 * p) + 0.7)
+export const dayLength = (p: number) => 2 * Math.PI * (85 + 8 * p)
+const sunAngle = (s: Game, p: number) => s.clock / (85 + 8 * p) + 0.7
+export const daylight = (s: Game, p = s.p) => Math.sin(sunAngle(s, p))
+export const localHour = (s: Game) => (6 + (sunAngle(s, s.p) * 12) / Math.PI) % 24
+export function localTime(s: Game) {
+  const minutes = Math.floor(localHour(s) * 60)
+  return [Math.floor(minutes / 60), minutes % 60].map((n) => String(n).padStart(2, '0')).join(':')
+}
 export const storm = (s: Game, p = s.p) => (s.clock + p * 17) % 175 > 139
 export function grid(s: Game) {
   let supply = 0,

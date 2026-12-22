@@ -51,6 +51,21 @@ Falls der Browser den Mauszeiger freigibt, klicke auf **Weiterspielen**. Im Paus
 
 Jeder der sechs Planeten hat ein zusammenhängendes, 1 296 × 1 296 Meter grosses Landegebiet. Im Zentrum liegen die Fähre, die Händler und das Missionsziel. In den 24 umliegenden Sektoren warten unter anderem Schutzhütten, Frachtwracks, Kristallhaine und bewachte Bohrfelder. Auf Aether kannst du auch ausserhalb des Zentrums auf ebenen Flächen bauen.
 
+Zusätzlich gibt es pro Planet eine Stadt, drei Dörfer und drei Banditenlager. Mit **M** markierst du eine grüne Siedlung oder ein rotes Lager. In den Lagern patrouillieren je vier bewaffnete Banditen.
+
+Alle 24 Stadthäuser und je sieben Häuser pro Dorf haben zwei offene Eingänge. In mehrstöckigen Häusern stellst du dich auf den **blauen Leuchtring** und drückst **E**. Der Lift bringt dich jeweils eine Etage höher und vom obersten Stockwerk zurück ins Erdgeschoss. Innen bist du vor dem Wetter geschützt und kannst Sauerstoff auffüllen.
+
+Die Ortszeit steht oben rechts. Morgens gehen die Bewohner von zu Hause zur Arbeit, tagsüber erledigen sie Aufträge, mittags und nach der Arbeit treffen sie sich auf dem Platz. Nachts schlafen sie in ihren Wohnungen. Mit **E** sprichst du wache Bewohner an und handelst während der Marktzeit bei der Händlerin. Die freien Händler an der Landestelle bleiben rund um die Uhr erreichbar.
+
+| Planet | Landschaft | Bevölkerung | Tier oder Maschine |
+| --- | --- | --- | --- |
+| Aether | Flusstal, Seen und bewaldete Berghänge | Talwacht | Sichelhirsch |
+| Varkon | Dünen, Tafelberge und ein Canyon mit Oase | Sarun | Dünenläufer |
+| Nyxis | Sumpfinseln, Dschungel und verzweigte Flussarme | Lyr | Nachtsegler |
+| Cryon | Begehbare Eisfjorde und Gletschergrate | Eiswanderer | Frosthorn |
+| Ignaris | Vulkanberge und Lavafelder mit Basaltübergängen | Schmiedebund | Glutjäger |
+| Erebus-6 | Terrassen, Kanäle und Hochhausruinen | Resonanz | Speicherwächter |
+
 Enthalten sind sechs Kapitel mit drei selbst ausgearbeiteten Schlussvarianten, sechs Nebenaufträge, sieben Waffen, vier Schiffvarianten und 15 Basismodule.
 
 Die 3D-Welt nutzt stilisierte, prozedural erzeugte Geometrie. Die Abbildungen aus der PDF wurden nicht übernommen. Das generierte Titelbild ist eine Illustration. Der Flug zwischen den Planeten und Meridian ist durchgehend. Beim Landen, Andocken und Starten wechselt die Szene. Schiffe teilen sich ein Innenraumlayout. Der Rover ist ein schneller Fahrmodus. Mitarbeiter werden über die Basisverwaltung simuliert. Die NPCs haben einfache Verhaltensmuster. Ausgedehnte Städte, mehrere Landezonen pro Planet, komplexe Fraktionssimulation, weitere Fahrzeuge, frei kombinierbare Einzelwände, Leitern und mehrstöckige Konstruktionen gehören zum weiteren Ausbau.
@@ -72,6 +87,7 @@ Three.js übernimmt Darstellung und Strahlberechnungen. Die Spiellogik nutzt eig
 
 - **src/data.ts**, **src/story.ts** und **src/state.ts** enthalten Spielwerte, Missionen und Wirtschaftsregeln.
 - **src/world.ts**, **src/terrain.ts**, **src/buildings.ts**, **src/models.ts**, **src/orbit.ts** und **src/landmarks.ts** erzeugen die 3D-Szenen.
+- **src/settlements.ts** legt Siedlungen und Lager an. **src/interiors.ts** richtet die Räume ein. **src/characters.ts** und **src/routines.ts** steuern Figuren, Berufe und Tagesabläufe.
 - **src/engine.ts** verbindet Eingaben, Bewegung, Kämpfe, Zielverfolgung und HUD.
 - **src/ui.ts**, **src/style.css**, **src/save.ts** und **src/audio.ts** enthalten Menüs, Speicherung und Audio.
 - **tests/game.test.mjs** prüft unter anderem Modellabmessungen, begehbare Eingänge und die Kampagne mit Node. Die Kampagnenprüfung simuliert einzelne Interaktionen und ersetzt keinen durchgängigen menschlichen Spieldurchlauf.

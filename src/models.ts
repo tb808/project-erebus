@@ -412,7 +412,7 @@ export function shuttle(id = 0, mode: 'land' | 'flight' | 'wreck' = 'land') {
   if (mode === 'land') nameplate(obj, obj.name, stripe, 2.51, 0.37, 3.22, 4.622, false)
   return obj
 }
-export function actor(type: string, accent: number) {
+export function drone(type: string, accent: number) {
   const m = new Parts(),
     b = m.box.bind(m)
   if (type === 'drone' || type === 'boss') {
@@ -426,26 +426,6 @@ export function actor(type: string, accent: number) {
         for (let j = 0; j < 3; j++)
           b(accent, i * (1 + j * 0.2), 0.65 - j * 0.5, 0, 0.12, 1.3, 0.4, 0, 0, -i * 0.33)
     }
-  } else if (type === 'animal' || type === 'beast') {
-    m.ball(accent, 0, 0.96, 0, 0.47, 0.48, 0.9)
-    m.ball(dark, 0, 1.26, 0.78, 0.32, 0.32, 0.53)
-    for (let i of [-1, 1]) {
-      for (let j of [-1, 1]) m.tube(dark, i * 0.32, 0.5, j * 0.54, 0.07, 1, j * 0.19, 0, 0.18)
-      m.tube(accent, i * 0.22, 1.64, 0.61, 0.105, 0.89, -0.76, -i * 0.51, 0.003)
-      m.ball(blue, i * 0.24, 1.35, 1.06, 0.054, 0.054, 0.054, true)
-    }
-  } else {
-    for (let i of [-1, 1]) {
-      if (type !== 'visitor') b(dark, i * 0.18, 0.51, 0, 0.26, 0.93, 0.29, 0.05, 0, i * 0.09, 0.06)
-      b(accent, i * 0.39, 1.33, 0.1, 0.24, 0.47, 0.32, 0.12, 0, i * 0.23, 0.08)
-      b(gray, i * 0.41, 1.03, 0.24, 0.18, 0.23, 0.55, 0.3, 0, 0, 0.05)
-    }
-    b(gray, 0, 1.22, 0, 0.63, 0.63, 0.47, 0, 0, 0, 0.09)
-    b(accent, 0, 1.36, 0.21, 0.56, 0.34, 0.13)
-    m.ball(white, 0, 1.78, 0, 0.26, 0.28, 0.25)
-    b(black, 0, 1.8, 0.17, 0.5, 0.22, 0.24, 0, 0, 0, 0.076)
-    m.glow(type === 'pirate' ? red : blue, 0, 1.8, 0.3, 0.34, 0.035, 0.02)
-    if (type === 'pirate') b(black, -0.34, 1.17, 0.62, 0.18, 0.2, 0.97)
   }
   return m.done()
 }

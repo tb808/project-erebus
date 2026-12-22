@@ -5,10 +5,14 @@ import { planetMaterial, sunMaterial } from './orbit.ts'
 import { bazaar, stationHull } from './meridian.ts'
 import { planets, meridian, starRadius, arrival } from './system.ts'
 import { buildings, worlds, ships } from './data.ts'
-import { daylight, storm, type Game, type settings } from './state.ts'
-import { Parts, blue, red, gray, white, dark, orange, black, shuttle, actor, nameplate } from './models.ts'
+import { daylight, localHour, storm, type Game, type settings } from './state.ts'
+import { apartment, liftX, liftZ, storey, threshold, trades, type House } from './interiors.ts'
+import { plans, type Plan } from './routines.ts'
+import { Parts, blue, red, gray, white, dark, orange, black, shuttle, drone, nameplate } from './models.ts'
 import { pod, outdoor } from './buildings.ts'
-import { terrain, skyDome, height, rng, clamp, lake } from './terrain.ts'
+import { person, creature, pose, equipWorker, workerPose } from './characters.ts'
+import { communities, cultures, district, inTown } from './settlements.ts'
+import { terrain, skyDome, height, rng, clamp, waterLevel } from './terrain.ts'
 export const V = T.Vector3
 export type Point = {
   id: string
@@ -17,6 +21,7 @@ export type Point = {
   mesh: T.Object3D
   kind: string
   index: number
+  activity?: string
 }
 export type Enemy = Point & {
   hp: number
@@ -43,6 +48,14 @@ export class World {
   points: Point[] = []
   enemies: Enemy[] = []
   blocks: Block[] = []
+  residents: { q: Point; x: number; z: number; plan: Plan }[] = []
+  houses: (House & { y: number; rooms: T.Group[] })[] = []
+  roomLight = new T.PointLight(0xffeddb, 0, 5.6)
+  herd: { q: Point; x: number; z: number; angle: number }[] = []
+  districts: Point[] = []
+  fires: T.Object3D[] = []
+  transit: T.Object3D[] = []
+  templates = new Map<string, T.Group>()
   modules = new Map<number, T.Group>()
   rotors: T.Object3D[] = []
   terrainBlocks = new Map<number, Block[]>()
@@ -66,7 +79,7 @@ export class World {
     else this.land()
   }
   ground(x: number, z: number) {
-    return this.s.mode === 'land' ? height(x, z, this.s.p) : 0
+    return this.s.mode === 'land' ? (this.landscape?.sample(x, z) ?? height(x, z, this.s.p)) : 0
   }
   point(
     id: string,
@@ -88,8 +101,8 @@ export class World {
     this.blocks.push({ x, z, w: w * 0.5, d: d * 0.5, h, base })
   }
   // Index the thousands of static rocks and trees separately from structures.
-  terrainBlock = (x: number, z: number, w: number, d: number, h: number) => {
-    const b = { x, z, w: w / 2, d: d / 2, h, base: this.ground(x, z) }
+  terrainBlock = (x: number, z: number, w: number, d: number, h: number, base = this.ground(x, z)) => {
+    const b = { x, z, w: w / 2, d: d / 2, h, base }
     for (let i = Math.floor((x - b.w) / 32); i <= Math.floor((x + b.w) / 32); i++)
       for (let j = Math.floor((z - b.d) / 32); j <= Math.floor((z + b.d) / 32); j++) {
         const key = i * 100 + j
@@ -154,7 +167,8 @@ export class World {
       this.s.p === 0 &&
       this.s.mode === 'land' &&
       Math.max(Math.abs(x), Math.abs(z)) <= landLimit - 4 &&
-      lake(x, z) > 30 &&
+      !inTown(x, z, 0, 4) &&
+      this.ground(x, z) > waterLevel[0] + 1 &&
       !Array.from(this.obstacles(x, z, 3)).some(
         (b) => Math.abs(x - b.x) < b.w + 2.95 && Math.abs(z - b.z) < b.d + 2.95,
       ) &&
@@ -211,7 +225,18 @@ export class World {
   }
   enemy(id: string, type: string, x: number, z: number, hp: number, name: string, y = this.ground(x, z)) {
     if (this.s.dead.includes(id)) return
-    const obj = type === 'fighter' ? shuttle(3, 'flight') : actor(type, type === 'beast' ? 0xcc5838 : red)
+    if (!this.templates.has(type)) {
+      const model =
+        type === 'fighter'
+          ? shuttle(3, 'flight')
+          : type === 'pirate'
+            ? person(this.s.p, 2, true)
+            : type === 'beast'
+              ? creature(this.s.p, true)
+              : drone(type, red)
+      this.templates.set(type, model)
+    }
+    const obj = this.templates.get(type)!.clone()
     if (type === 'boss') obj.scale.setScalar(2.35)
     const q = this.point(id, name, x, z, obj, type, 0, y)
     this.enemies.push({
@@ -252,7 +277,7 @@ export class World {
     this.room(-7, -77, 3)
     this.room(40, -5, 10)
     this.room(47, -5, 2)
-    this.point('shop', 'Freie Händler', 40, 0, actor('npc', orange))
+    this.populate()
     const m = new Parts()
     for (let i of [-1, 1]) {
       m.box(dark, i * 1.42, 2, 0, 0.44, 5, 0.46, 0, 0, i * -0.14)
@@ -289,7 +314,8 @@ export class World {
       if (
         i > 7 &&
         (this.solid(x, z, this.ground(x, z), 1.1) ||
-          lake(x, z) < 27 ||
+          this.ground(x, z) < waterLevel[p] + 0.4 ||
+          inTown(x, z, p, 2) ||
           Math.abs(x) < 5 ||
           Math.hypot(x, z - 10) < 19)
       )
@@ -318,11 +344,6 @@ export class World {
       if (i < 4) samples.push(sample)
       this.point(id, w.ore[k], x, z, sample, 'ore', k)
     }
-    for (let j = 0; j < 7; j++) {
-      const x = j ? rand() * 115 - 57 : 13,
-        z = j ? rand() * 88 - 65 : -9
-      this.point('animal' + j, w.fauna, x, z, actor('animal', p === 2 ? blue : 0xccaa67), 'animal', j)
-    }
     this.enemy(
       p + 'a',
       p === 1 ? 'pirate' : 'drone',
@@ -343,6 +364,7 @@ export class World {
       )
     if (p === 5) this.enemy('warden', 'boss', 0, -65, 560, 'Archivwächter')
     this.wilderness(samples, wreck)
+    this.wildlife(creature(p))
     const particles = new Float32Array(1100 * 3)
     for (let i = 0; i < particles.length; i++) particles[i] = rand() * 36 - 18
     const geo = new T.BufferGeometry()
@@ -358,12 +380,218 @@ export class World {
     )
     this.scene.add(this.rain)
   }
+  inside(x: number, z: number, y: number) {
+    const house = this.houses.find(
+      (h) =>
+        Math.abs(x - h.x) < 3.48 &&
+        Math.abs(z - h.z) < 3.48 &&
+        y >= h.y - 0.25 &&
+        y < h.y + h.floors * storey,
+    )
+    if (!house) return
+    const floor = Math.max(0, Math.floor((y - house.y) / storey))
+    return { house, floor }
+  }
+  liftAt(x: number, z: number, y: number): Point | undefined {
+    const room = this.inside(x, z, y)
+    if (!room) return
+    const { house: h, floor } = room
+    const a = h.x + h.facing * liftX,
+      b = h.z + h.facing * liftZ
+    if (h.floors < 2 || Math.hypot(x - a, z - b) > 1.02) return
+    const next = (floor + 1) % h.floors
+    return {
+      id: 'lift',
+      kind: 'lift',
+      index: next,
+      name: 'Lift · ' + (next ? next + '. OG' : 'Erdgeschoss'),
+      pos: new V(a, h.y + next * storey + threshold, b),
+      mesh: h.rooms[floor],
+    }
+  }
+  populate() {
+    const p = this.s.p
+    this.scene.add(this.roomLight)
+    const trader = this.point('shop', 'Freie Händler', 40, 0, person(p))
+    trader.mesh.rotation.y = -1.25
+    const locals = trades.map((job, i) => {
+      const worker = person(p, i, false, job.color)
+      equipWorker(worker, i)
+      return worker
+    })
+    for (const t of communities[p]) {
+      const { x, z, kind, id, name } = t
+      const y = this.ground(x, z)
+      const {
+        group: area,
+        houses,
+        obstacles,
+      } = district(t, p, (a, b, w, d, h, base) => this.terrainBlock(x + a, z + b, w, d, h, y + base))
+      if (kind === 'city') this.transit = area.children.filter((obj) => obj.name === 'transit')
+      const point = this.point(id, name, x, z, area, kind)
+      this.districts.push(point)
+      if (kind === 'camp') {
+        this.fires.push(area.getObjectByName('fire')!)
+        for (let i = 0; i < 4; i++)
+          this.enemy(
+            id + 'guard' + i,
+            'pirate',
+            x + (i % 2 ? 5 : -5),
+            z + (i < 2 ? -7 : 8),
+            75 + p * 11,
+            'Bandit · ' + cultures[p].people,
+          )
+        continue
+      }
+      for (const h of houses) {
+        const rooms: T.Group[] = []
+        for (let i = 0; i < h.floors; i++) {
+          const job = (h.trade + i) % trades.length
+          const key = 'room' + job + (h.floors > 1 ? 'lift' : '')
+          if (!this.templates.has(key)) this.templates.set(key, apartment(p, job, h.floors > 1))
+          const room = this.templates.get(key)!.clone()
+          room.position.set(h.x, i * storey + threshold, h.z)
+          if (h.facing < 0) room.rotation.y = Math.PI
+          room.visible = false
+          area.add(room)
+          rooms.push(room)
+        }
+        this.houses.push({ ...h, x: x + h.x, z: z + h.z, y, rooms })
+      }
+      plans(p, houses, obstacles, t.radius).forEach((plan, i) => {
+        const q: Point = this.point(
+          id + (plan.vendor ? 'market' : 'local' + i),
+          cultures[p].people + ' · ' + plan.title,
+          x,
+          z,
+          locals[plan.job].clone(),
+          'resident',
+          i,
+        )
+        this.residents.push({ q, x, z, plan })
+      })
+    }
+    this.updateResidents()
+  }
+  updateResidents(cam?: T.Vector3) {
+    const hour = localHour(this.s)
+    for (const { q, x, z, plan } of this.residents) {
+      const state = plan.at(hour)
+      const working = state.activity === plan.task
+      const sleeping = state.activity === 'Schlafen'
+      q.activity = state.activity
+      q.kind = plan.vendor && working ? 'vendor' : 'resident'
+      const px = x + state.x,
+        pz = z + state.z
+      const ground = this.ground(px, pz)
+      const indoors = this.inside(px, pz, ground)
+      q.pos.set(px, ground + (indoors ? threshold + 0.028 : 0.046), pz)
+      if (sleeping) {
+        q.pos.x = x + plan.home.x - 2.28 * plan.home.facing
+        q.pos.z = z + plan.home.z - 0.53 * plan.home.facing
+        q.pos.y += 0.97
+      }
+      q.mesh.visible = !cam || q.pos.distanceToSquared(cam) < 90 ** 2
+      if (!q.mesh.visible) continue
+      const time = this.s.clock + q.index
+      const yaw =
+        cam && !state.moving && (!working || plan.vendor) && q.pos.distanceToSquared(cam) < 8
+          ? Math.atan2(cam.x - q.pos.x, cam.z - q.pos.z)
+          : state.angle
+      q.mesh.rotation.set(
+        sleeping ? -Math.PI / 2 : 0,
+        sleeping ? (plan.home.facing < 0 ? Math.PI : 0) : yaw,
+        0,
+        'YXZ',
+      )
+      workerPose(q.mesh, time, plan.job, state.moving, working && !plan.vendor, sleeping)
+    }
+  }
+  updateRooms(cam: T.Vector3) {
+    const current = this.inside(cam.x, cam.z, cam.y)
+    this.roomLight.intensity = current ? 6 : 0
+    if (current)
+      this.roomLight.position.set(
+        current.house.x,
+        current.house.y + storey * current.floor + 2.42,
+        current.house.z,
+      )
+    for (const h of this.houses) {
+      const d = (h.x - cam.x) ** 2 + (h.z - cam.z) ** 2
+      h.rooms.forEach((room, i) => {
+        room.visible = d < 34 ** 2 && Math.abs(cam.y - (h.y + storey * i + 1.6)) < 5
+      })
+    }
+  }
+  wildlife(model: T.Group) {
+    const p = this.s.p,
+      random = rng(6724 + p)
+    const spawn = (id: string, x: number, z: number, i: number) => {
+      const y = this.ground(x, z)
+      if (y < waterLevel[p] + 0.3 || this.solid(x, z, y, 0.7) || inTown(x, z, p, 1)) return
+      const obj = model.clone()
+      obj.scale.setScalar(i === 0 ? 1 : 0.72 + random() * 0.4)
+      const q = this.point(id, worlds[p].fauna, x, z, obj, 'animal', i, y + (p === 2 || p === 5 ? 2.5 : 0))
+      this.herd.push({ q, x, z, angle: random() * 6.28 })
+    }
+    spawn('animal0', 13, -9, 0)
+    for (let i = 1; i < 10; i++) spawn('animal' + i, random() * 111 - 55, random() * 88 - 65, i)
+    for (let i = 0; i < 88; i++) {
+      const x = (random() - 0.5) * 1240,
+        z = (random() - 0.5) * 1240
+      for (let j = 0; j < 3; j++) spawn('herd' + i + 'x' + j, x + 4 * j, z + random() * 7, 10 + i * 3 + j)
+    }
+    for (const site of expeditions[p])
+      if (site) spawn(site.id + 'animal', site.x - 10, site.z + 8, 300 + this.herd.length)
+  }
+  animateLife(cam: T.Vector3, dt: number) {
+    const { p, clock: t } = this.s
+    this.transit.forEach((craft, i) => {
+      const a = t * (i ? -0.21 : 0.29) + i * 2
+      craft.position.set(Math.sin(a) * 39, 45 + i * 6 + 2 * Math.sin(a * 3), Math.cos(a) * 37)
+      craft.rotation.set(0.05 * Math.cos(3 * a), a + ((i ? -1 : 1) * Math.PI) / 2, 0.19, 'YXZ')
+    })
+    for (const q of this.districts) q.mesh.visible = q.pos.distanceToSquared(cam) < (this.cfg.range + 65) ** 2
+    for (const f of this.fires) {
+      f.scale.y = 1 + Math.sin(t * 14) * 0.15 + Math.cos(t * 23) * 0.19
+      f.rotation.y = t * 2
+    }
+    this.updateRooms(cam)
+    this.updateResidents(cam)
+    for (const animal of this.herd) {
+      const { q, x, z } = animal,
+        d = q.pos.distanceToSquared(cam)
+      q.mesh.visible = q.id === 'animal0' || d < 127 ** 2
+      if (d > 127 ** 2) continue
+      const flying = p === 2 || p === 5,
+        flee = d < 6 ** 2
+      const phase = t + q.index * 2.4
+      const far = (x - q.pos.x) ** 2 + (z - q.pos.z) ** 2 > 16 ** 2
+      if (far) animal.angle = Math.atan2(x - q.pos.x, z - q.pos.z)
+      else if (flee) animal.angle = Math.atan2(q.pos.x - cam.x, q.pos.z - cam.z)
+      else animal.angle += dt * (0.24 + 0.48 * Math.sin(phase * 0.83))
+      const speed = flee ? 3.9 : flying ? 2.3 : Math.sin(phase * 0.51) > 0.65 ? 0 : 0.86
+      const nx = q.pos.x + Math.sin(animal.angle) * speed * dt,
+        nz = q.pos.z + Math.cos(animal.angle) * speed * dt
+      const ground = this.ground(nx, nz)
+      const y = flying ? Math.max(ground, waterLevel[p]) + 2.65 + 0.59 * Math.sin(phase * 1.8) : ground
+      if (
+        Math.max(Math.abs(nx), Math.abs(nz)) > landLimit - 1 ||
+        (!flying && ground < waterLevel[p] + 0.2) ||
+        this.solid(nx, nz, y, 0.65)
+      )
+        animal.angle += 1.2
+      else q.pos.set(nx, y, nz)
+      q.mesh.rotation.y = animal.angle
+      pose(q.mesh, phase, speed ? Math.sin(phase * (flee ? 11 : 5)) * (flee ? 0.5 : 0.25) : 0)
+    }
+  }
   wilderness(samples: T.Object3D[], wreck: T.Group) {
     const p = this.s.p,
       w = worlds[p],
       random = rng(8253 + p)
     const beacon = fieldBeacon(w.accent)
-    const fauna = actor('animal', p === 2 ? blue : 0xccaa67)
+
     const ore = (id: string, x: number, z: number, k: number) => {
       this.point(p + 'vein' + id, w.ore[k], x, z, samples[k].clone(), 'ore', k)
     }
@@ -380,7 +608,6 @@ export class World {
         this.enemy(id + 'guard', 'drone', x + 7, z + 10, 70 + 15 * p, 'Wachdrohne')
       else if (type === 'Kristallhain' && (p === 2 || p === 4))
         this.enemy(id + 'guard', 'beast', x - 7, z + 9, 115, 'Revierjäger')
-      else this.point(id + 'animal', w.fauna, x - 10, z + 8, fauna.clone(), 'animal', index + 7)
     })
     // Small independent deposits between landmarks, with stable IDs for respawn.
     for (let i = 0; i < 430; i++) {
@@ -392,7 +619,12 @@ export class World {
       for (let j = 0; j < 3; j++) {
         const a = x + j * 2.3,
           b = z + Math.sin(i + j * 2) * 2.6
-        if (!this.solid(a, b, this.ground(a, b), 1)) ore(String(i * 3 + j), a, b, (i + j) % 4)
+        if (
+          !inTown(a, b, p, 2) &&
+          this.ground(a, b) > waterLevel[p] + 0.35 &&
+          !this.solid(a, b, this.ground(a, b), 1)
+        )
+          ore(String(i * 3 + j), a, b, (i + j) % 4)
       }
     }
   }
@@ -586,11 +818,12 @@ export class World {
     for (const globe of this.globes) globe.rotation.y += dt * 0.015
     this.animateMarket?.(t)
     if (!this.sky) return
-    this.landscape?.update(cam, this.cfg.range)
+    this.animateLife(cam, dt)
     for (const rotor of this.rotors) rotor.rotation.z = t * 0.81
     const bad = storm(s),
       day = clamp(0.34 + daylight(s), 0.13, 1) * (bad ? 0.63 : 1),
       u = this.sky.material.uniforms
+    this.landscape?.update(cam, this.cfg.range, t, day)
     this.sky.position.copy(cam)
     u.day.value = day
     u.time.value = t
@@ -602,25 +835,27 @@ export class World {
     this.sun.intensity = day * 2.28
     this.hemi.intensity = 0.42 + day * 1.26
     if (this.rain) {
-      this.rain.visible = bad && !!this.cfg.particles
+      this.rain.visible = !!this.cfg.particles && !this.inside(cam.x, cam.z, cam.y)
       if (this.rain.visible) {
         this.rain.position.copy(cam)
+        this.rain.geometry.setDrawRange(0, bad ? 1100 : p === 4 || p === 2 ? 175 : 65)
+        const material = this.rain.material as T.PointsMaterial
+        material.opacity = bad ? 0.68 : 0.49
+        material.color.set(
+          bad ? (p === 4 ? orange : white) : [0xffed9a, 0xffc07f, 0x9effbf, white, orange, blue][p],
+        )
         const a = this.rain.geometry.attributes.position
-        for (let i = 0; i < a.count; i++) a.setY(i, ((a.getY(i) + 54 - dt * (p === 3 ? 3 : 14)) % 36) - 18)
+        const drift = bad ? (p === 3 ? 3 : 14) : p === 4 ? -1.6 : p === 3 ? 0.89 : -0.29
+        for (let i = 0; i < this.rain.geometry.drawRange.count; i++) {
+          a.setY(i, ((a.getY(i) + 54 - dt * drift) % 36) - 18)
+          a.setX(i, ((a.getX(i) + 54 + dt * (p === 1 ? 2.1 : 0.38) * Math.cos(t * 0.7 + i)) % 36) - 18)
+        }
         a.needsUpdate = true
       }
     }
     for (const q of this.points) {
       if (q.kind === 'ore')
         q.mesh.visible = !(s.taken[q.id] > t) && q.pos.distanceToSquared(cam) < this.cfg.range ** 2 * 0.15
-      if (q.kind === 'animal') {
-        if (q.pos.distanceToSquared(cam) > 120 ** 2) continue
-        const a = q.index + t * 0.35
-        const d = q.pos.distanceTo(cam)
-        q.mesh.rotation.y = d < 5 ? Math.atan2(q.pos.x - cam.x, q.pos.z - cam.z) : a
-        q.mesh.translateZ(dt * (d < 5 ? 3 : 0.62))
-        q.pos.y = this.ground(q.pos.x, q.pos.z) + Math.sin(t * 6) * 0.04
-      }
     }
   }
 }

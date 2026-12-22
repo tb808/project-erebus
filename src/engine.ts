@@ -17,6 +17,7 @@ import {
   maxShield,
   maxHull,
   storm,
+  localTime,
   daylight,
   tickBase,
   unlock,
@@ -25,7 +26,10 @@ import { worlds, ships, weapons, buildings } from './data.ts'
 import { chapters, story } from './story.ts'
 import { gun, weaponModel, Parts, gray, blue, dark, orange } from './models.ts'
 import { pod } from './buildings.ts'
-import { clamp, lake } from './terrain.ts'
+import { pose } from './characters.ts'
+import { storey, trades } from './interiors.ts'
+import { communities, cultures } from './settlements.ts'
+import { clamp, waterLevel } from './terrain.ts'
 import { landLimit, expeditions, survey } from './expeditions.ts'
 import { Sound } from './audio.ts'
 import { Interface, el } from './ui.ts'
@@ -372,6 +376,8 @@ export class Engine {
   near() {
     if (!this.world) return
     const s = this.s
+    const lift = this.world.liftAt(s.x, s.z, s.y)
+    if (lift) return lift
     let best: Point | undefined,
       min = 1e4
     for (const q of this.world.points) {
@@ -392,10 +398,16 @@ export class Engine {
           'launch',
           'planet',
           'survey',
+          'resident',
+          'vendor',
         ].includes(q.kind)
       )
         continue
       const d = Math.hypot(q.pos.x - s.x, q.pos.z - s.z, s.mode === 'space' ? q.pos.y - s.y : 0)
+      if (q.activity) {
+        if (d >= 3.1 || Math.abs(q.pos.y - s.y) > 1.5 || q.activity === 'Schlafen') continue
+        if (!this.world.clear(new V(s.x, s.y + 1.55, s.z), new V(q.pos.x, q.pos.y + 1.55, q.pos.z))) continue
+      }
       if (
         d < min &&
         d <
@@ -423,6 +435,7 @@ export class Engine {
     const q = this.near()
     return (
       q?.kind === 'shop' ||
+      q?.kind === 'vendor' ||
       !!(q?.kind === 'base' && this.s.base[q.index].id === 10 && grid(this.s).active[q.index])
     )
   }
@@ -495,10 +508,34 @@ export class Engine {
         if (locked(s, q.index)) return this.notify('Archiv gesperrt · Folge der Hauptmission')
         this.travel('land', q.index)
         break
+      case 'lift':
+        s.x = q.pos.x
+        s.y = q.pos.y
+        s.z = q.pos.z
+        this.vy = 0
+        this.notify(q.name)
+        break
+      case 'vendor':
       case 'shop':
         if (q.id === 'workshop') this.ui.kit.openWeapon(s.gun)
         this.ui.open(q.id === 'workshop' ? 2 : q.id === 'yard' ? 8 : 10)
         break
+      case 'resident': {
+        const closest = communities[s.p]
+          .filter((t) => t.kind === 'camp' && [0, 1, 2, 3].some((i) => !s.dead.includes(t.id + 'guard' + i)))
+          .sort((a, b) => Math.hypot(s.x - a.x, s.z - a.z) - Math.hypot(s.x - b.x, s.z - b.z))[0]
+        const info =
+          closest && q.index % 3 === 1
+            ? closest.name +
+              ' liegt ' +
+              Math.round(Math.hypot(s.x - closest.x, s.z - closest.z)) +
+              ' m entfernt. Auf der Karte ist es rot markiert.'
+            : q.index % 3 === 2
+              ? 'An den Leuchtsignalen kannst du Sauerstoff auffüllen. Mit Q findest du sie.'
+              : cultures[s.p].hint
+        this.notify(q.name + ' · ' + q.activity + ' · ' + info)
+        break
+      }
       case 'survey': {
         const site = expeditions[s.p][q.index]
         if (site) {
@@ -819,6 +856,7 @@ export class Engine {
       const angle = Math.atan2(v.x, v.z)
       q.mesh.rotation.y = angle
       const speed = chase ? (beast ? 5 : boss ? 2.55 : 2.22) : 1.1
+      if (!air) pose(q.mesh, t + q.phase, Math.sin(t * (chase ? 9 : 5) + q.phase) * 0.32)
       const close = beast ? 1.65 : 9
       const go = chase ? (d > close ? 1 : beast ? 0 : -0.45) : 1
       const side = chase && !beast ? Math.cos(t * 1.4 + q.phase) * 0.88 : 0
@@ -886,7 +924,7 @@ export class Engine {
       return
     }
     const land = s.mode === 'land',
-      swim = land && lake(s.x, s.z) < 22 && s.p !== 3 && s.y < -1.45
+      swim = land && s.p !== 3 && s.y < waterLevel[s.p] && this.world.ground(s.x, s.z) < waterLevel[s.p]
     const fast = running && s.stamina > 1 && moving && !crouch
     const speed =
       (s.rover ? 15 : swim ? 3.2 : crouch ? 2 : fast ? 8 : 4.65) * (weight(s.inv) > limit(s) ? 0.55 : 1)
@@ -903,10 +941,17 @@ export class Engine {
     s.x = clamp(s.x, -width, width)
     s.z = clamp(s.z, length ? -length : -3.36, length || 4.41)
     const floor = this.world.floor(s.x, s.z, s.y)
+    const room = this.world.inside(s.x, s.z, s.y)
     this.vy -= dt * 16 * (station ? 1 : worlds[s.p].g)
     s.y += this.vy * dt
-    const level =
-      swim || (land && s.p === 3 && lake(s.x, s.z) < 23) ? Math.max(floor, s.p === 3 ? -1.56 : -2.87) : floor
+    if (room) {
+      const ceiling = room.house.y + (room.floor + 1) * storey - 2.02
+      if (s.y > ceiling) {
+        s.y = ceiling
+        this.vy = 0
+      }
+    }
+    const level = land ? Math.max(floor, waterLevel[s.p] - (s.p === 3 ? 0 : crouch ? 0.84 : 1.21)) : floor
     if (s.y <= level) {
       s.y = level
       this.vy = 0
@@ -926,6 +971,7 @@ export class Engine {
     if (land) {
       const hazard = (s.p === 3 && !s.tech.includes(1)) || (s.p === 4 && !s.tech.includes(2))
       const sealed =
+        !!room ||
         s.rover ||
         this.world.points.some(
           (q) =>
@@ -967,7 +1013,18 @@ export class Engine {
     this.world.update(this.cam.position, dt)
     if (this.build >= 0) this.preview()
     if (this.fire) this.shoot()
-    for (const q of this.world.enemies) this.ai(q, dt)
+    for (const q of this.world.enemies) {
+      if (s.mode === 'land' && q.hp > 0)
+        q.mesh.visible =
+          q.pos.distanceToSquared(this.cam.position) < 200 ** 2 || q.id === 'warden' || q.id === '1a'
+      this.ai(q, dt)
+    }
+    if (
+      s.mode === 'land' &&
+      s.waypoint &&
+      communities[s.p].some((c) => c.id === s.waypoint && Math.hypot(c.x - s.x, c.z - s.z) < 9)
+    )
+      s.waypoint = ''
     this.beams = this.beams.filter((b) => {
       b.t -= dt
       if (b.t > 0) return true
@@ -1064,6 +1121,7 @@ export class Engine {
     if (station) title = 'M · Stationsplan &nbsp; / &nbsp; E · Interagieren'
     if (s.mode === 'cabin') title = 'Starte am Cockpit mit E'
     set('objective', '<small>' + chapters[storyNow[0]] + '</small>' + title)
+    const room = this.world.inside(s.x, s.z, s.y)
     const warning =
       Math.max(Math.abs(s.x), Math.abs(s.z)) > landLimit - 10
         ? 'Gebietsgrenze'
@@ -1088,10 +1146,18 @@ export class Engine {
             ' &nbsp; ' +
             (s.mode === 'cabin'
               ? 'Borddeck'
-              : Math.round(w.temp - 5 + daylight(s) * 7) +
-                ' °C<br>' +
-                (storm(s) ? w.weather : daylight(s) > 0 ? 'Klar' : 'Nacht') +
-                (warning ? ' · <em>' + warning + '</em>' : '')),
+              : room
+                ? localTime(s) +
+                  '<br>' +
+                  trades[(room.house.trade + room.floor) % trades.length].place +
+                  ' · ' +
+                  (room.floor ? room.floor + '. OG' : 'EG')
+                : localTime(s) +
+                  ' · ' +
+                  Math.round(w.temp - 5 + daylight(s) * 7) +
+                  ' °C<br>' +
+                  (storm(s) ? w.weather : daylight(s) > 0 ? 'Klar' : 'Nacht') +
+                  (warning ? ' · <em>' + warning + '</em>' : '')),
     )
     set(
       'vitals',
@@ -1148,6 +1214,9 @@ export class Engine {
       cargo: 'Öffnen',
       wreck: 'Bergen',
       survey: q && s.logs.includes(q.id) ? 'O₂ auffüllen' : 'Erkunden',
+      resident: 'Sprechen · ' + q?.activity,
+      lift: 'Fahren',
+      vendor: 'Handeln',
     }
     set(
       'prompt',
@@ -1226,7 +1295,7 @@ export class Engine {
     const ordered = points
       .filter(
         (p) =>
-          p.mesh.visible &&
+          (p.mesh.visible || (p.id === target && ['city', 'village', 'camp'].includes(p.kind))) &&
           (space || p.id === target || p.pos.distanceToSquared(this.cam.position) < 180 ** 2),
       )
       .sort(
@@ -1249,7 +1318,9 @@ export class Engine {
         (station
           ? p.kind === 'launch' || d < 6
           : ['ship', 'dock', 'planet', 'pilot', 'exit', 'cargo', 'shop'].includes(p.kind)) ||
-        (p.kind === 'survey' && !s.logs.includes(p.id) && d < (this.scan > 0 ? 180 : 55))
+        (p.kind === 'vendor' && d < 28) ||
+        (p.kind === 'survey' && !s.logs.includes(p.id) && d < (this.scan > 0 ? 180 : 55)) ||
+        (['city', 'village', 'camp'].includes(p.kind) && d > 14 && d < 160)
       if (
         pin ||
         ore ||
