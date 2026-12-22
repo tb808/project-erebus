@@ -71,10 +71,10 @@ function along(route: Route, amount: number) {
     part = (d - a.distance) / (b.distance - a.distance || 1)
   return { x: a.x + (b.x - a.x) * part, z: a.z + (b.z - a.z) * part, angle: Math.atan2(b.x - a.x, b.z - a.z) }
 }
-export function plans(p: number, houses: House[], obstacles: Rect[], radius: number) {
+export function* plans(p: number, houses: House[], obstacles: Rect[], radius: number) {
   const walk = streets(radius, obstacles),
     seconds = dayLength(p) / 24
-  return houses.map((home, i) => {
+  for (const [i, home] of houses.entries()) {
     const workplace = houses[(i + 1) % houses.length]
     const job = workplace.trade,
       vendor = i === houses.length - 1
@@ -157,7 +157,7 @@ export function plans(p: number, houses: House[], obstacles: Rect[], radius: num
       if (hour < arrive) return travel(evening, (hour - returnAt) / (arrive - returnAt), 'Heimweg')
       return { ...homePose, activity: 'Zu Hause', moving: false }
     }
-    return { at, title, task, home, job, vendor, workplace }
-  })
+    yield { at, title, task, home, job, vendor }
+  }
 }
-export type Plan = ReturnType<typeof plans>[number]
+export type Plan = ReturnType<typeof plans> extends Generator<infer Plan> ? Plan : never

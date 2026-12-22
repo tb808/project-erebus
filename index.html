@@ -17,10 +17,18 @@
       <div id="weapon"></div>
       <div id="prompt"></div>
       <div id="tips"></div>
-      <div id="flash"></div>
       <div id="damage"></div>
     </section>
     <section id="menu"></section>
+    <section id="scene-transition" hidden>
+      <div class="transition-door"></div>
+      <div class="transition-door"></div>
+      <div class="transition-light"></div>
+      <div class="transition-status" role="status">
+        <p></p><strong></strong>
+        <div class="transition-progress"></div>
+      </div>
+    </section>
     <div id="notice"></div>
     <input id="import" type="file" accept=".json" hidden />
     <script type="module" src="/src/main.ts"></script>

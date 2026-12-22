@@ -27,6 +27,14 @@ import { chapters, story } from './story.ts'
 import { gun, weaponModel, Parts, gray, blue, dark, orange } from './models.ts'
 import { pod } from './buildings.ts'
 import { pose } from './characters.ts'
+import {
+  SceneTransition,
+  yieldToBrowser,
+  lookFrom,
+  viewOf,
+  type CameraView,
+  type TransitionKind,
+} from './transitions.ts'
 import { storey, trades } from './interiors.ts'
 import { communities, cultures } from './settlements.ts'
 import { clamp, waterLevel } from './terrain.ts'
@@ -93,7 +101,8 @@ export class Engine {
   bars = 0
   markers = 0
   foot = 0
-  travelTime = 0
+  transition?: SceneTransition
+  private parkedSurface?: { world: World; key: string }
   beams: { obj: T.Mesh; t: number }[] = []
   constructor() {
     try {
@@ -143,31 +152,47 @@ export class Engine {
     this.handCam.updateProjectionMatrix()
   }
   load(data: Game) {
-    if (!this.initGL()) return
-    this.s = data
+    if (this.transition || !this.initGL()) return
     // The old local orbits were confined to 167 m around what is now the sun.
     if (data.mode === 'space' && position(data).length() < 180) placeShip(data, planets[data.p])
-    this.playing = true
-    this.tool = this.holster = false
-    this.saveAt = data.clock
-    this.hurt = this.delay = this.travelTime = this.scan = this.cool = this.kick = 0
-    this.energy = 100
-    this.lamp.intensity = 0
-    this.rebuild()
-    this.cam.position.set(data.x, data.y + (data.mode === 'space' ? 0 : 1.74), data.z)
-    this.resume()
-    this.ui.save()
-    if (!data.clock && !data.p && !data.step) this.notify('Notlandung auf Aether · Triebwerk beschädigt')
+    const starting = !data.clock && !data.p && !data.step && data.mode === 'land'
+    void this.changeScene(
+      starting ? 'land' : 'load',
+      worlds[data.p].name,
+      data,
+      () => {
+        this.saveAt = data.clock
+        this.hurt = this.delay = this.scan = this.cool = this.kick = 0
+        this.energy = 100
+        this.lamp.intensity = 0
+      },
+      () => {
+        this.ui.save()
+        if (starting) this.notify('Notlandung auf Aether · Triebwerk beschädigt')
+      },
+    )
   }
   rebuild() {
-    if (this.world) {
+    this.installWorld(new World(this.s, this.cfg))
+  }
+  private releaseWorld(world: World) {
+    world.sun.shadow.dispose()
+    dispose(world.scene)
+  }
+  private surfaceKey(s: Game) {
+    // Moving, adding or removing a module changes the surface geometry.
+    const layout = s.base.map(({ id, x, z, turn }) => [id, x, z, turn])
+    return JSON.stringify([s.p, s.ship, this.cfg.density, this.cfg.shadow, layout])
+  }
+  private installWorld(world: World, parkSurface = false) {
+    if (this.world && this.world !== world) {
       this.cam.removeFromParent()
-      this.world.sun.shadow.dispose()
-      dispose(this.world.scene)
+      if (parkSurface) this.parkedSurface = { world: this.world, key: this.surfaceKey(this.world.s) }
+      else this.releaseWorld(this.world)
     }
+    this.world = world
     this.cam.far = this.s.mode === 'space' ? 32000 : 780
     this.cam.near = this.s.mode === 'space' ? 0.35 : 0.035
-    this.world = new World(this.s, this.cfg)
     this.world.scene.add(this.cam)
     this.beams = []
     this.vy = 0
@@ -178,6 +203,156 @@ export class Engine {
     this.renderer.shadowMap.enabled = !!this.cfg.shadow
     this.resize()
     this.refreshGun()
+  }
+  private placeCamera() {
+    const { x, y, z, mode, rover, pitch, yaw } = this.s
+    this.cam.position.set(x, y + (mode === 'space' ? 0 : rover ? 1.46 : 1.74), z)
+    this.cam.rotation.set(pitch, yaw, 0, 'YXZ')
+    this.cam.fov = this.cfg.fov
+    this.cam.updateProjectionMatrix()
+  }
+
+  private departure(kind: TransitionKind, next?: Game) {
+    const view = viewOf(this.cam)
+    if (!next || kind === 'jump') {
+      return { from: view, to: { ...view, fov: view.fov + (kind === 'jump' ? 19 : 0) } }
+    }
+    const target =
+      kind === 'land' && this.s.mode === 'space'
+        ? planets[next.p].center
+        : kind === 'dock'
+          ? meridian.center
+          : kind === 'board'
+            ? new V(-10, 1.6, 8.2)
+            : kind === 'exit'
+              ? new V(0, 1.6, 5)
+              : kind === 'launch'
+                ? new V(0, 2.05, -4.5)
+                : kind === 'undock'
+                  ? new V(0, 1.45, hall.launch + 3)
+                  : undefined
+    if (!target) return { from: view, to: view }
+    const difference = target.clone().sub(view.position)
+    const orbit = kind === 'land' || kind === 'dock'
+    const distance = difference.length()
+    const radius = kind === 'dock' ? meridian.radius : planets[next.p].radius
+    const shift = difference.setLength(
+      orbit
+        ? Math.min(distance * 0.23, Math.max(0, (distance - radius - 6) * 0.64))
+        : Math.min(1.2, distance * 0.57),
+    )
+    return { from: view, to: lookFrom(view, target, shift, view.fov + (orbit ? 6 : -4)) }
+  }
+  private arrivalView(kind: TransitionKind): CameraView {
+    const view = viewOf(this.cam)
+    const ahead = this.cam.getWorldDirection(new V())
+    if (kind === 'land') {
+      const offset = new V(0, 12, 17)
+      return lookFrom(view, new V(-9, 1.6, -6), offset, view.fov + 7)
+    }
+    if (kind === 'launch' || kind === 'undock' || kind === 'jump') {
+      return {
+        ...view,
+        position: view.position.clone().addScaledVector(ahead, kind === 'launch' ? 155 : 92),
+        fov: view.fov + (kind === 'jump' ? 18 : 9),
+      }
+    }
+    if (kind === 'board' || kind === 'exit' || kind === 'dock') {
+      return {
+        ...view,
+        position: view.position.clone().addScaledVector(ahead, kind === 'dock' ? -2 : -0.72),
+        fov: view.fov - 5,
+      }
+    }
+    return view
+  }
+  private async playTransition(
+    kind: TransitionKind,
+    label: string,
+    change: () => Promise<void>,
+    next?: Game,
+  ) {
+    const animation = new SceneTransition(el('scene-transition'), kind, label)
+    this.transition = animation
+    keys.clear()
+    this.fire = this.aim = false
+    this.cancelBuild()
+    const hadWorld = !!this.world && this.playing
+    const departure = hadWorld ? this.departure(kind, next) : undefined
+    if (this.paused) this.resume()
+    el('hud').hidden = true
+    const flight = kind === 'land' || kind === 'launch' || kind === 'jump'
+    this.sound.play(flight ? 82 : 160, flight ? 275 : 80, flight ? 0.7 : 0.42, 0.13, flight)
+    try {
+      await animation.phase('closing', departure?.from, departure?.to)
+      animation.preparing()
+      await change()
+      this.placeCamera()
+      const arrived = viewOf(this.cam)
+      const start = this.arrivalView(kind)
+      if (!animation.reduced) {
+        this.cam.position.copy(start.position)
+        this.cam.quaternion.copy(start.rotation)
+      }
+      this.world.update(this.cam.position, 0)
+      this.renderScene()
+      this.sound.play(flight ? 134 : 295, flight ? 63 : 440, 0.35, 0.12, flight)
+      await animation.phase('opening', start, arrived)
+    } finally {
+      animation.close()
+      this.transition = undefined
+      keys.clear()
+      this.last = performance.now()
+      if (this.playing) {
+        this.placeCamera()
+        this.hud()
+        el('hud').hidden = false
+      } else this.ui.home()
+    }
+  }
+  private async changeScene(
+    kind: TransitionKind,
+    label: string,
+    next: Game,
+    setup: (() => void) | undefined,
+    done: () => void,
+  ) {
+    try {
+      await this.playTransition(
+        kind,
+        label,
+        async () => {
+          const parked = this.parkedSurface
+          const reuse = kind === 'exit' && parked?.key === this.surfaceKey(next)
+          const world = reuse ? parked.world : await World.prepare(next, this.cfg, yieldToBrowser)
+          this.parkedSurface = undefined
+          if (parked && !reuse) this.releaseWorld(parked.world)
+          world.s = next
+          this.s = next
+          this.playing = true
+          this.holster = this.tool = false
+          setup?.()
+          this.installWorld(world, kind === 'board')
+          this.placeCamera()
+          this.world.update(this.cam.position, 0)
+          if (!reuse) await this.renderer.compileAsync(world.scene, this.cam)
+        },
+        next,
+      )
+      done()
+    } catch (error) {
+      console.error('Szenenwechsel fehlgeschlagen', error)
+      this.notify('Szenenwechsel fehlgeschlagen · Bitte erneut versuchen')
+    }
+  }
+  private changeSeat(kind: 'rover' | 'lift', label: string, action: () => void) {
+    if (!this.renderer) return action()
+    void this.playTransition(kind, label, async () => {
+      action()
+    }).catch((error) => {
+      console.error('Übergang fehlgeschlagen', error)
+      this.notify('Übergang fehlgeschlagen')
+    })
   }
   refreshGun() {
     const s = this.s
@@ -233,21 +408,23 @@ export class Engine {
       if (this.playing && this.s.hp > 0) this.ui.save()
     })
     window.addEventListener('blur', () => {
-      if (!this.paused) this.ui.open(0)
+      if (!this.paused && !this.transition) this.ui.open(0)
     })
     document.addEventListener('pointerlockchange', () => {
-      if (!document.pointerLockElement && !this.paused && !this.fallback) this.ui.open(0)
+      if (document.pointerLockElement || this.paused) return
+      if (this.transition) this.fallback = true
+      else if (!this.fallback) this.ui.open(0)
     })
     document.addEventListener('pointerlockerror', () => (this.fallback = true))
     document.addEventListener('mousemove', (ev) => {
-      if (this.paused || (!document.pointerLockElement && !this.fallback)) return
+      if (this.paused || this.transition || (!document.pointerLockElement && !this.fallback)) return
       const f = this.cfg.sense * 0.000021 * (this.aim ? 0.52 : 1)
       this.s.yaw -= ev.movementX * f
       this.s.pitch = clamp(this.s.pitch - ev.movementY * f, -1.5, 1.5)
     })
     window.addEventListener('contextmenu', (ev) => ev.preventDefault())
     window.addEventListener('mousedown', (ev) => {
-      if (this.paused) return
+      if (this.paused || this.transition) return
       if (this.build >= 0) {
         if (ev.button === 0) this.place()
         else this.cancelBuild()
@@ -264,12 +441,12 @@ export class Engine {
       if (ev.button === 2) this.aim = false
     })
     window.addEventListener('wheel', () => {
-      if (!this.paused && this.build < 0) this.choose(3)
+      if (!this.paused && !this.transition && this.build < 0) this.choose(3)
     })
     window.addEventListener('keyup', (ev) => keys.delete(ev.code))
     window.addEventListener('keydown', (ev) => {
       const k = ev.code
-      if (ev.repeat) return
+      if (ev.repeat || this.transition) return
       if (this.paused) {
         if (
           k === 'Escape' ||
@@ -326,8 +503,10 @@ export class Engine {
           break
         case 'KeyV':
           if (s.mode === 'land' && (s.rover || grid(s).online(9))) {
-            s.rover = !s.rover
-            this.refreshGun()
+            this.changeSeat('rover', s.rover ? 'Ausstieg' : 'Fahrersitz', () => {
+              s.rover = !s.rover
+              this.refreshGun()
+            })
           } else this.notify('Garage ohne Strom oder nicht gebaut')
           break
         case 'KeyH':
@@ -459,11 +638,14 @@ export class Engine {
     this.ui.open(22)
   }
   interact() {
+    if (this.transition) return
     const s = this.s,
       q = this.near()
     if (s.rover) {
-      s.rover = false
-      this.refreshGun()
+      this.changeSeat('rover', 'Ausstieg', () => {
+        s.rover = false
+        this.refreshGun()
+      })
       return
     }
     if (s.mode === 'space' && !q) return this.notify('Noch ausser Reichweite · M für die Sternenkarte')
@@ -509,11 +691,12 @@ export class Engine {
         this.travel('land', q.index)
         break
       case 'lift':
-        s.x = q.pos.x
-        s.y = q.pos.y
-        s.z = q.pos.z
-        this.vy = 0
-        this.notify(q.name)
+        this.changeSeat('lift', q.name.replace('Lift · ', ''), () => {
+          s.x = q.pos.x
+          s.y = q.pos.y
+          s.z = q.pos.z
+          this.vy = 0
+        })
         break
       case 'vendor':
       case 'shop':
@@ -587,16 +770,22 @@ export class Engine {
     this.auto = true
     this.notify('Anflug · ' + body.name)
   }
-  travel(mode: Game['mode'], p: number) {
-    const s = this.s,
-      from = s.mode
+  travel(mode: Game['mode'], p: number, returning = false, died = false) {
+    if (this.transition) return
+    const from = this.s.mode
+    const s = structuredClone(this.s)
+    if (died) {
+      s.credits = Math.max(0, s.credits - 100)
+      s.hull = maxHull(s)
+      s.hp = 100
+      s.shield = maxShield(s)
+      add(s.inv, 'Munition', 24)
+    }
     s.waypoint = ''
     s.p = p
     s.mode = mode
     s.rover = false
     s.y = s.pitch = s.yaw = 0
-    this.aim = this.fire = false
-    this.holster = this.tool = false
     s.x = mode === 'land' ? -7.3 : 0
     s.z = mode === 'land' ? 12.8 : mode === 'cabin' ? 2.6 : 0
     if (mode === 'space') placeShip(s, from === 'station' ? meridian : planets[p])
@@ -613,38 +802,55 @@ export class Engine {
       s.visited.push(p)
       s.xp += 90
     }
-    if (mode !== 'land') s.oxygen = 100
-    this.rebuild()
-    this.travelTime = 1
-    this.sound.play(95, 480, 1.6, 0.25, true)
-    if (this.paused) this.resume()
-    this.ui.save()
-    if (mode === 'station')
-      return this.notify(
-        from === 'station'
-          ? 'Hangar 01 · E zum Abdocken'
-          : 'Willkommen auf Meridian · M für den Stationsplan',
-      )
-    if (from === 'station' && mode === 'space') return this.notify('Von Meridian abgedockt · M für Flugziele')
-    this.notify(
-      (mode === 'space'
-        ? (from === 'space' ? 'Hyperraumsprung' : 'Start') + ' · Orbit '
-        : mode === 'land'
-          ? 'Landestelle · '
-          : 'Borddeck · ') + worlds[p].name,
-    )
+    if (returning || mode !== 'land') s.oxygen = 100
+    const kind: TransitionKind = returning
+      ? 'rescue'
+      : mode === 'station'
+        ? 'dock'
+        : mode === 'cabin'
+          ? 'board'
+          : mode === 'land'
+            ? from === 'space'
+              ? 'land'
+              : 'exit'
+            : from === 'space'
+              ? 'jump'
+              : from === 'station'
+                ? 'undock'
+                : 'launch'
+    const planet = worlds[p].name
+    const label =
+      kind === 'dock' || kind === 'undock' || mode === 'station'
+        ? 'Station Meridian'
+        : kind === 'board' || kind === 'exit'
+          ? ships[s.ship][0]
+          : planet
+    const done = () => {
+      this.ui.save()
+      if (mode === 'station')
+        this.notify(
+          from === 'station'
+            ? 'Hangar 01 · E zum Abdocken'
+            : 'Willkommen auf Meridian · M für den Stationsplan',
+        )
+      else if (kind === 'undock') this.notify('Von Meridian abgedockt · M für Flugziele')
+      else
+        this.notify(
+          (mode === 'space' ? 'Orbit · ' : mode === 'land' ? 'Landestelle · ' : 'Borddeck · ') + planet,
+        )
+    }
+    if (!this.renderer) {
+      this.s = s
+      this.aim = this.fire = this.holster = this.tool = false
+      this.rebuild()
+      done()
+      return
+    }
+    void this.changeScene(kind, label, s, undefined, done)
   }
   rescue(died: boolean) {
     const s = this.s
-    if (died) {
-      s.credits = Math.max(0, s.credits - 100)
-      s.hull = maxHull(s)
-      s.hp = 100
-      s.shield = maxShield(s)
-      add(s.inv, 'Munition', 24)
-    }
-    s.oxygen = 100
-    this.travel(s.mode === 'station' ? 'station' : 'land', s.p)
+    this.travel(s.mode === 'station' ? 'station' : 'land', s.p, true, died)
   }
   pulse() {
     const s = this.s
@@ -996,7 +1202,6 @@ export class Engine {
     this.cool -= dt
     this.kick = Math.max(0, this.kick - dt * 6)
     this.hurt = Math.max(0, this.hurt - dt * 2.3)
-    this.travelTime = Math.max(0, this.travelTime - dt * 1.3)
     if (this.delay < 0) s.shield = Math.min(maxShield(s), s.shield + dt * 5)
     if (this.reload > 0) {
       this.reload -= dt
@@ -1059,8 +1264,7 @@ export class Engine {
     this.blast.position.set(0.21, 0.01, -0.73)
     this.cam.fov = T.MathUtils.lerp(
       this.cam.fov,
-      this.cfg.fov * (this.aim ? (s.gun === 4 ? 0.29 : s.mods.includes(s.gun + 's') ? 0.56 : 0.73) : 1) +
-        this.travelTime * 26,
+      this.cfg.fov * (this.aim ? (s.gun === 4 ? 0.29 : s.mods.includes(s.gun + 's') ? 0.56 : 0.73) : 1),
       dt * 10,
     )
     this.cam.updateProjectionMatrix()
@@ -1069,15 +1273,30 @@ export class Engine {
   }
   frame = (t: number) => {
     requestAnimationFrame(this.frame)
-    if (this.paused || (this.cfg.fps && t - this.last < 1000 / this.cfg.fps - 1)) return
+    if (this.cfg.fps && t - this.last < 1000 / this.cfg.fps - 1) return
+    if (this.transition) {
+      if (this.transition.rendering && this.world) {
+        this.last = t
+        this.transition.camera(this.cam, t)
+        this.world.update(this.cam.position, 0)
+        this.renderScene()
+      }
+      return
+    }
+    if (this.paused) return
     const dt = Math.min(0.062, (t - this.last) / 1000)
     this.last = t
     this.update(dt)
+    this.renderScene()
+  }
+  private renderScene() {
     const r = this.renderer
     r.clear()
     r.render(this.world.scene, this.cam)
-    r.clearDepth()
-    r.render(this.hands, this.handCam)
+    if (!this.transition || this.s.mode === 'space' || this.s.rover) {
+      r.clearDepth()
+      r.render(this.hands, this.handCam)
+    }
   }
   hud() {
     const s = this.s,
@@ -1241,7 +1460,6 @@ export class Engine {
     )
     set('reticle', this.hit > 0 ? '<em>×</em>' : this.aim ? '·' : '+')
     el('damage').style.opacity = String(this.hurt)
-    el('flash').style.opacity = String(this.travelTime)
     let target = s.waypoint
     if (!target && s.step < 10 && !space && !station)
       target =

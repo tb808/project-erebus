@@ -288,12 +288,17 @@ function groundCover(p: number) {
   }
   return (m.done().children[0] as T.Mesh).geometry
 }
-export function terrain(
+export type Terrain = {
+  update(cam: T.Vector3, range: number, time: number, day: number): void
+  clearPad(x: number, z: number): void
+  sample(x: number, z: number): number
+}
+export function* terrain(
   scene: T.Scene,
   p: number,
   density: number,
   block: (x: number, z: number, w: number, d: number, h: number) => void,
-) {
+): Generator<void, Terrain> {
   // Stable per-planet seeds for the landing zone.
   const rand = rng([2674460471, 2278806615, 2958952676, 3639098737, 24277502, 704423563][p]),
     w = worlds[p],
@@ -375,6 +380,7 @@ export function terrain(
       // Let the camera frustum cull the continuous terrain. Hiding individual
       // ground tiles by distance leaves gaps in front of the distant ridges.
       tiles.push({ x: cx, z: cz, decor })
+      yield
     }
   const water = surface(p)
   scene.add(water)
@@ -383,7 +389,7 @@ export function terrain(
   const detail = groundCover(p)
   let grass: T.BufferGeometry | undefined
   const grassBatches: T.InstancedMesh[] = []
-  function scatter(
+  function* scatter(
     geo: T.BufferGeometry,
     n: number,
     col: number,
@@ -411,13 +417,15 @@ export function terrain(
     mesh.castShadow = shadow
     mesh.receiveShadow = true
     let j = 0
+    const shade = new T.Color()
     for (let i = 0; i < n; i++) {
+      if (i && i % 256 === 0) yield
       obj.rotation.set(0, rand() * 6.28, 0)
       const k = fn(i)
       if (k === undefined) continue
       obj.updateMatrix()
       mesh.setMatrixAt(j, obj.matrix)
-      mesh.setColorAt(j++, new T.Color(k, k, k))
+      mesh.setColorAt(j++, shade.setRGB(k, k, k))
     }
     mesh.count = j
     if (geo === grass || geo === detail) grassBatches.push(mesh)
@@ -434,7 +442,7 @@ export function terrain(
       inTown(x, z, p, 3)
     )
   }
-  scatter(new T.DodecahedronGeometry(1, 0), 1800, w.stone, (i) => {
+  yield* scatter(new T.DodecahedronGeometry(1, 0), 1800, w.stone, (i) => {
     const x = rand() * 290 - 145,
       z = rand() * 290 - 145
     if (clear(x, z)) return
@@ -447,6 +455,7 @@ export function terrain(
     return rand() * 0.69 + 0.48
   })
   if (green) {
+    yield
     const m = new Parts()
     m.tube(0x493626, 0, 3.5, 0, 0.26, 7, 0, 0, 0.09, 6)
     for (let i = 0; i < 6; i++) {
@@ -483,7 +492,7 @@ export function terrain(
           Math.cos(i * 2) * 1.4,
         )
     }
-    scatter((m.done().children[0] as T.Mesh).geometry, density * (p ? 22 : 15), 0xffffff, () => {
+    yield* scatter((m.done().children[0] as T.Mesh).geometry, density * (p ? 22 : 15), 0xffffff, () => {
       const x = rand() * 260 - 130,
         z = rand() * 260 - 130
       if (clear(x, z) || noise(x * 0.036, z * 0.036) < 0.33 || sample(x, z) > 21) return
@@ -503,7 +512,7 @@ export function terrain(
     grass = tuft
     tuft.setAttribute('position', new T.Float32BufferAttribute(blades, 3))
     tuft.computeVertexNormals()
-    scatter(
+    yield* scatter(
       tuft,
       density * 225,
       p ? 0x38af80 : 0xa3aa45,
@@ -532,7 +541,7 @@ export function terrain(
   }
   const ruin = (tower.done().children[0] as T.Mesh).geometry
   if (p === 5)
-    scatter(ruin, 280, 0xffffff, () => {
+    yield* scatter(ruin, 280, 0xffffff, () => {
       const x = rand() * 300 - 150,
         z = rand() * 300 - 150
       if (clear(x, z)) return
@@ -567,8 +576,9 @@ export function terrain(
   const spire = p === 5 ? ruin : new T.CylinderGeometry(p === 3 ? 0.02 : 0.66, 1, 1, 6)
   for (const { x: cx, z: cz, decor } of tiles) {
     if (Math.abs(cx) > landLimit || Math.abs(cz) > landLimit) continue
+    yield
     const random = rng(197 + p * 997 + cx * 8191 + cz)
-    function scatterTile(
+    function* scatterTile(
       geo: T.BufferGeometry,
       n: number,
       color: number,
@@ -576,7 +586,7 @@ export function terrain(
       place: (x: number, z: number, y: number) => number | void,
       shadow = true,
     ) {
-      scatter(
+      yield* scatter(
         geo,
         n,
         color,
@@ -594,7 +604,7 @@ export function terrain(
         decor,
       )
     }
-    scatterTile(rock, 96, w.stone, 145, (x, z, y) => {
+    yield* scatterTile(rock, 96, w.stone, 145, (x, z, y) => {
       const k = 0.22 + random() ** 4 * 2.7
       obj.position.set(x, y - k * 0.27, z)
       obj.scale.set(k, k * 0.93, k * 0.8)
@@ -602,7 +612,7 @@ export function terrain(
       return 0.48 + random() * 0.65
     })
     if (grove && grass) {
-      scatterTile(grove, density * (p ? 3 : 2), 0xffffff, 130, (x, z, y) => {
+      yield* scatterTile(grove, density * (p ? 3 : 2), 0xffffff, 130, (x, z, y) => {
         if (noise(x * 0.019, z * 0.019) < 0.39 || (!p && y > 36)) return
         const k = (0.64 + random() * 0.94) * (p ? 1.33 : 1)
         obj.position.set(x, y, z)
@@ -610,7 +620,7 @@ export function terrain(
         block(x, z, k * 0.5, k * 0.5, 6 * k)
         return 0.61 + random() * 0.68
       })
-      scatterTile(
+      yield* scatterTile(
         grass,
         density * 14,
         p ? 0x38af80 : 0xa3aa45,
@@ -624,7 +634,7 @@ export function terrain(
         false,
       )
     } else {
-      scatterTile(
+      yield* scatterTile(
         spire,
         p === 5 ? 42 : 24,
         p === 5 ? 0xffffff : p === 3 ? 0x9fdfff : w.stone,
@@ -644,7 +654,7 @@ export function terrain(
       )
     }
     if (detail && density > 0) {
-      scatterTile(
+      yield* scatterTile(
         detail,
         density * 2,
         0xffffff,

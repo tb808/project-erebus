@@ -30,8 +30,7 @@ canvas,
 #game,
 #hud,
 #menu,
-#damage,
-#flash {
+#damage {
   position: absolute;
   inset: 0;
   width: 100%;
@@ -559,10 +558,6 @@ kbd {
   box-shadow: inset 0 0 130px 28px #f3241d;
   opacity: 0;
 }
-#flash {
-  background: radial-gradient(ellipse, #fff, #a4e8ff69 44%, transparent 80%);
-  opacity: 0;
-}
 @media (max-height: 620px) {
   .brand {
     top: 3vh;
@@ -614,4 +609,120 @@ kbd {
   #tips {
     font-size: 9px;
   }
+}
+#scene-transition {
+  position: absolute;
+  inset: 0;
+  z-index: 20;
+  display: grid;
+  place-items: center;
+  isolation: isolate;
+  overflow: hidden;
+  pointer-events: none;
+  color: #e8f4fa;
+}
+.transition-door {
+  position: absolute;
+  z-index: -2;
+  inset: 0 0 50%;
+  height: 50.25%;
+  background:
+    linear-gradient(0deg, #142633 0 2px, #050f18 3px 11px, #12232e 12px 13px, transparent 14px),
+    linear-gradient(171deg, #14232e, #06111b 67%);
+  border-bottom: 1px solid var(--transition-accent);
+  transform: translateY(-101%);
+}
+.transition-door:nth-child(2) {
+  inset: 50% 0 0;
+  background:
+    linear-gradient(180deg, #142633 0 2px, #050f18 3px 11px, #12232e 12px 13px, transparent 14px),
+    linear-gradient(13deg, #14232e, #06111b 67%);
+  border: 0;
+  border-top: 1px solid var(--transition-accent);
+  transform: translateY(101%);
+}
+.transition-light {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  opacity: 0;
+  background:
+    radial-gradient(ellipse at center, transparent 40%, #07121cbb 95%),
+    linear-gradient(0deg, transparent 48%, color-mix(in srgb, var(--transition-accent), transparent 83%) 50%, transparent 52%);
+}
+.transition-status {
+  min-width: min(320px, 85vw);
+  padding: 23px 30px;
+  text-align: center;
+  background: #07121beb;
+  border: 1px solid #426073;
+  border-top-color: var(--transition-accent);
+  box-shadow: 0 12px 44px #02070b99;
+  opacity: 0;
+}
+.transition-status p {
+  margin: 0 0 8px;
+  font: 12px var(--mono);
+  text-transform: uppercase;
+  letter-spacing: .19em;
+  color: var(--transition-accent);
+}
+.transition-status strong {
+  font: 600 clamp(19px, 3vw, 28px) var(--display, sans-serif);
+}
+.transition-progress {
+  height: 2px;
+  margin-top: 16px;
+  overflow: hidden;
+  background: #a7d2e329;
+}
+.transition-progress::after {
+  content: '';
+  display: block;
+  width: 33%;
+  height: 100%;
+  background: var(--transition-accent);
+  animation: transition-progress 900ms ease-in-out infinite;
+}
+@keyframes transition-progress {
+  from { transform: translateX(-100%); }
+  to { transform: translateX(310%); }
+}
+[data-phase='closing'] .transition-door { animation: transition-close var(--transition-duration) ease-in-out both; }
+[data-phase='preparing'] .transition-door { transform: translateY(0); }
+[data-phase='opening'] .transition-door { animation: transition-close var(--transition-duration) ease-in-out reverse both; }
+[data-phase='closing'] .transition-status { animation: transition-status-in var(--transition-duration) both; }
+[data-phase='preparing'] .transition-status { opacity: 1; }
+[data-phase='opening'] .transition-status { animation: transition-status-out var(--transition-duration) both; }
+[data-phase='closing'] .transition-light,
+[data-phase='opening'] .transition-light { animation: transition-glow var(--transition-duration) both; }
+[data-tone='flight'] .transition-door {
+  inset: 0;
+  height: 100%;
+  transform: none;
+  background: radial-gradient(ellipse at 50% 55%, #172d40, #040b13 71%);
+  border: 0;
+}
+[data-tone='flight'] .transition-door:nth-child(2) { display: none; }
+[data-tone='flight'] .transition-light {
+  background:
+    radial-gradient(ellipse at 50% 47%, transparent 20%, color-mix(in srgb, var(--transition-accent), transparent 65%) 55%, #061422dd 93%),
+    repeating-conic-gradient(from 20deg, transparent 0 13deg, #ceeaff38 13deg 13.45deg, transparent 13.45deg 27deg);
+  mask-image: radial-gradient(ellipse at center, transparent 14%, #000 96%);
+}
+[data-tone='flight'][data-phase='closing'] .transition-door { animation: transition-flight var(--transition-duration) ease-in both; }
+[data-tone='flight'][data-phase='opening'] .transition-door { animation: transition-flight var(--transition-duration) ease-out reverse both; }
+@keyframes transition-close { to { transform: translateY(0); } }
+@keyframes transition-status-in { 0%, 35% { opacity: 0; } 100% { opacity: 1; } }
+@keyframes transition-status-out { 0% { opacity: 1; } 35%, 100% { opacity: 0; } }
+@keyframes transition-flight { 0%, 20% { opacity: 0; } 100% { opacity: 1; } }
+@keyframes transition-glow {
+  0%, 100% { opacity: 0; transform: scale(1); }
+  50% { opacity: .65; transform: scale(1.18); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .transition-light { display: none; }
+  .transition-progress::after { animation: none; }
+  #scene-transition[data-phase='closing'] .transition-door { animation: transition-flight 120ms both; transform: none; }
+  #scene-transition[data-phase='opening'] .transition-door { animation: transition-flight 120ms reverse both; transform: none; }
 }

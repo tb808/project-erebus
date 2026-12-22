@@ -20,6 +20,8 @@ const glass = new T.MeshStandardMaterial({
   depthWrite: false,
   side: T.DoubleSide,
 })
+export const sharedPartMaterial = (material: T.Material) =>
+  material === basic || material === light || material === glass
 
 // Share one texture across both entrances and all copies of a module.
 export function nameplate(

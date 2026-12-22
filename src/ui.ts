@@ -21,7 +21,7 @@ import { KitMenu } from './kit-menu.ts'
 import { StarMenu } from './star-menu.ts'
 import { hall, stores } from './meridian.ts'
 import { currentOrbit } from './system.ts'
-import { surfaceMap, drawRelief } from './surface-map.ts'
+import { surfaceMap, mountSurfaceMap } from './surface-map.ts'
 export const el = (id: string) => document.getElementById(id)!
 function locationName(s: Game) {
   if (s.mode === 'station') return 'Station Meridian'
@@ -84,6 +84,7 @@ export class Interface {
   slots: (Slot | undefined)[] = []
   kit = new KitMenu()
   starMenu = new StarMenu()
+  unmountSurfaceMap?: () => void
   e: Engine
   constructor(e: Engine) {
     this.e = e
@@ -127,6 +128,8 @@ export class Interface {
     }
   }
   home() {
+    this.unmountSurfaceMap?.()
+    this.unmountSurfaceMap = undefined
     this.kit.preview.unmount()
     this.starMenu.unmount()
     const e = this.e
@@ -177,6 +180,8 @@ export class Interface {
     )
   }
   close() {
+    this.unmountSurfaceMap?.()
+    this.unmountSurfaceMap = undefined
     this.kit.preview.unmount()
     this.starMenu.unmount()
     if (!this.e.playing) this.home()
@@ -184,6 +189,8 @@ export class Interface {
     else this.e.resume()
   }
   open(i: number, keep = false): void {
+    this.unmountSurfaceMap?.()
+    this.unmountSurfaceMap = undefined
     const e = this.e,
       s = e.s,
       b = this.btn.bind(this),
@@ -793,8 +800,7 @@ export class Interface {
       : `<section class="panel"><header><div><small>Project Erebus${e.playing ? ' / ' + w.name : ''}</small>
           <h2>${labels[i]}</h2></div>${close}</header><article>${html}</article></section>`
     menu.querySelector('article')!.scrollTop = scroll
-    const relief = menu.querySelector<HTMLCanvasElement>('#relief')
-    if (relief) drawRelief(relief, s.p)
+    if (i === 4 && s.mode === 'land') this.unmountSurfaceMap = mountSurfaceMap(menu, e.world)
     const navigation = menu.querySelector<HTMLElement>('.console-sidebar nav')
     const currentPage = navigation?.querySelector<HTMLElement>('button.active')
     if (navigation && currentPage && navigation.scrollWidth > navigation.clientWidth) {

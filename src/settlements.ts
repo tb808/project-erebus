@@ -130,7 +130,8 @@ export const cultures = [
   },
 ]
 type Footprint = (x: number, z: number, w: number, d: number, h: number, base: number) => void
-export function district(t: Community, p: number, register: Footprint) {
+export const houseWidth = 7.35
+export function* district(t: Community, p: number, register: Footprint) {
   const houses: House[] = [],
     obstacles: Rect[] = []
   function block(x: number, z: number, w: number, d: number, h: number, base = 0) {
@@ -139,12 +140,21 @@ export function district(t: Community, p: number, register: Footprint) {
   }
   const city = t.kind === 'city',
     camp = t.kind === 'camp'
+  const roadLength = city ? 90 : 50
+  const roads = camp
+    ? []
+    : [
+        { x: 0, z: 0, w: 8, d: roadLength },
+        { x: 0, z: 0, w: roadLength, d: 5 },
+      ]
+  const tents: Rect[] = []
   const { wall, roof, trim } = cultures[p],
     light = camp ? red : trim
   const random = rng(71 + t.x * 1031 + t.z)
-  const m = new Parts(),
-    b = m.box.bind(m)
-  function house(x: number, z: number, floors: number) {
+  const group = new T.Group()
+  let m = new Parts()
+  const b = (...args: Parameters<Parts['box']>) => m.box(...args)
+  function* house(x: number, z: number, floors: number) {
     const h = floors * storey
     const facing = (houses.length + p) % 2 ? 1 : -1
     houses.push({ x, z, floors, facing, trade: (houses.length + trades.length - 1) % trades.length })
@@ -165,8 +175,8 @@ export function district(t: Community, p: number, register: Footprint) {
       block(x, z + s * 3.39, 2, 0.26, 0.72, 2.58)
     }
     for (let i = 0; i <= floors; i++) {
-      b(dark, x, i * storey + threshold / 2, z, 7.35, threshold, 7.35)
-      block(x, z, 7.35, 7.35, threshold, i * storey)
+      b(dark, x, i * storey + threshold / 2, z, houseWidth, threshold, houseWidth)
+      block(x, z, houseWidth, houseWidth, threshold, i * storey)
     }
     for (let i = 0; i < floors; i++) {
       const y = 1.85 + i * storey
@@ -235,11 +245,18 @@ export function district(t: Community, p: number, register: Footprint) {
       m.put(new T.OctahedronGeometry(1.8).scale(1, 2, 1), light, x, y + 6, z, 0, 0, 0, true)
       for (const s of [-1, 1]) m.glow(light, x + 3.55 * s, h / 2, z + 3.55, 0.13, h, 0.13)
     }
+    yield
+    if (houses.length % 3 === 0) {
+      group.add(m.done())
+      m = new Parts()
+      yield
+    }
   }
   if (camp) {
     for (const s of [-1, 1]) {
       for (const z of [-9, 6]) {
         const x = 11 * s
+        tents.push({ x, z, w: 5.6, d: 6.8 })
         for (const a of [-1, 1]) b(0x985232, x + a * 1.35, 1.55, z, 4.4, 0.2, 7, 0, 0, -a * 0.82)
         b(dark, x, 1.4, z - 3, 2.6, 2.8, 0.2)
         b(black, x, 0.2, z, 5.6, 0.46, 6.8)
@@ -265,14 +282,14 @@ export function district(t: Community, p: number, register: Footprint) {
       const row = p === 1 || p === 2 ? [-13, 0, 13] : [-12, 0, 12]
       for (const z of row) {
         const offset = (p === 2 || p === 3) && z ? -2 : random() * 1.2
-        house((16 + offset) * s, z, city ? 1 + Math.floor(random() * (p === 1 ? 2 : 5)) : 1)
+        yield* house((16 + offset) * s, z, city ? 1 + Math.floor(random() * (p === 1 ? 2 : 5)) : 1)
       }
       if (city) {
         for (const z of [-24, -12, 0, 12, 24])
-          house((29 + random() * 4) * s, z, 3 + Math.floor(random() * (p === 5 ? 10 : 6)))
+          yield* house((29 + random() * 4) * s, z, 3 + Math.floor(random() * (p === 5 ? 10 : 6)))
         for (const sign of [-1, 1]) {
-          house((14 + random() * 3) * s, 26 * sign, 2 + Math.floor(random() * 3))
-          house((8 + random() * 7) * s, 39 * sign, 4 + Math.floor(random() * 5))
+          yield* house((14 + random() * 3) * s, 26 * sign, 2 + Math.floor(random() * 3))
+          yield* house((8 + random() * 7) * s, 39 * sign, 4 + Math.floor(random() * 5))
         }
         if (s === 1 && (p === 4 || p === 5))
           for (const z of [-26, 26]) {
@@ -290,7 +307,7 @@ export function district(t: Community, p: number, register: Footprint) {
       for (let j = -2; j <= 2; j++)
         m.put(new T.DodecahedronGeometry(0.32), j % 2 ? orange : worlds[p].accent, x, 1.38, j * 0.79)
     }
-    if (!city) house(0, -20, 1)
+    if (!city) yield* house(0, -20, 1)
     m.tube(dark, 0, 0.17, 0, 3, 0.38, 0, 0, 2.8, 12)
     m.tube(roof, 0, 1, 0, 1.5, 1.5, 0, 0, 0.8, 8)
     if (p === 0 || p === 2) {
@@ -340,8 +357,7 @@ export function district(t: Community, p: number, register: Footprint) {
     }
     block(0, 0, 3, 3, 5)
     block(0, 0, 5.7, 5.7, 0.4)
-    b(dark, 0, 0.03, 0, 8, 0.08, city ? 90 : 50)
-    b(dark, 0, 0.03, 0, city ? 90 : 50, 0.08, 5)
+    for (const { x, z, w, d } of roads) b(dark, x, 0.03, z, w, 0.08, d)
     for (const s of [-1, 1]) {
       b(roof, s * 4, 0.06, 0, 0.32, 0.08, city ? 90 : 50)
       for (let z = city ? -40 : -20; z <= (city ? 40 : 20); z += 5)
@@ -371,7 +387,7 @@ export function district(t: Community, p: number, register: Footprint) {
     block(3 * s, gate, 0.4, 0.47, 4.5)
   }
   b(black, 0, 4.6, gate, 6.6, 1.24, 0.5)
-  const group = m.done()
+  group.add(m.done())
   const sign = new T.Group()
   sign.position.z = gate
   nameplate(sign, t.name, light, 6.4, 1.08, 4.6, 0.26)
@@ -411,5 +427,5 @@ export function district(t: Community, p: number, register: Footprint) {
     flame.name = 'fire'
     group.add(flame)
   }
-  return { group, houses, obstacles }
+  return { group, houses, obstacles, roads, tents }
 }

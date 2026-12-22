@@ -33,7 +33,7 @@ export const expeditions = worlds.map((w, p) => {
       id: p + 'survey' + sector,
       sector,
       type,
-      name: type + ' ' + sector,
+      name: type,
       x: offset(col),
       z: offset(row),
       remote: col === 0 || col === 4 || row === 0 || row === 4,

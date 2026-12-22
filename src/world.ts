@@ -6,13 +6,26 @@ import { bazaar, stationHull } from './meridian.ts'
 import { planets, meridian, starRadius, arrival } from './system.ts'
 import { buildings, worlds, ships } from './data.ts'
 import { daylight, localHour, storm, type Game, type settings } from './state.ts'
-import { apartment, liftX, liftZ, storey, threshold, trades, type House } from './interiors.ts'
+import { apartment, liftX, liftZ, storey, threshold, trades, type House, type Rect } from './interiors.ts'
 import { plans, type Plan } from './routines.ts'
-import { Parts, blue, red, gray, white, dark, orange, black, shuttle, drone, nameplate } from './models.ts'
+import {
+  Parts,
+  blue,
+  red,
+  gray,
+  white,
+  dark,
+  orange,
+  black,
+  shuttle,
+  drone,
+  nameplate,
+  sharedPartMaterial,
+} from './models.ts'
 import { pod, outdoor } from './buildings.ts'
 import { person, creature, pose, equipWorker, workerPose } from './characters.ts'
 import { communities, cultures, district, inTown } from './settlements.ts'
-import { terrain, skyDome, height, rng, clamp, waterLevel } from './terrain.ts'
+import { terrain, skyDome, height, rng, clamp, waterLevel, type Terrain } from './terrain.ts'
 export const V = T.Vector3
 export type Point = {
   id: string
@@ -33,14 +46,24 @@ export type Enemy = Point & {
 }
 type Block = { x: number; z: number; w: number; d: number; h: number; base: number }
 export function dispose(obj: T.Object3D) {
+  const geometries = new Set<T.BufferGeometry>()
+  const materials = new Set<T.Material & { map?: T.Texture | null }>()
   obj.traverse((o) => {
     if (o instanceof T.InstancedMesh) o.dispose()
     if (o instanceof T.Mesh || o instanceof T.Points || o instanceof T.LineSegments) {
-      o.geometry.dispose()
-      if (o.material.map) o.material.map.dispose()
-      o.material.dispose()
+      geometries.add(o.geometry)
+      if (Array.isArray(o.material)) o.material.forEach((material) => materials.add(material))
+      else materials.add(o.material)
     }
   })
+  for (const geometry of geometries) geometry.dispose()
+  const textures = new Set<T.Texture>()
+  for (const material of materials) {
+    if (sharedPartMaterial(material)) continue
+    if (material.map) textures.add(material.map)
+    material.dispose()
+  }
+  for (const texture of textures) texture.dispose()
   obj.removeFromParent()
 }
 export class World {
@@ -50,6 +73,9 @@ export class World {
   blocks: Block[] = []
   residents: { q: Point; x: number; z: number; plan: Plan }[] = []
   houses: (House & { y: number; rooms: T.Group[] })[] = []
+  mapRoads: Rect[] = []
+  mapStructures: Rect[] = []
+  mapTents: Rect[] = []
   roomLight = new T.PointLight(0xffeddb, 0, 5.6)
   herd: { q: Point; x: number; z: number; angle: number }[] = []
   districts: Point[] = []
@@ -59,7 +85,7 @@ export class World {
   modules = new Map<number, T.Group>()
   rotors: T.Object3D[] = []
   terrainBlocks = new Map<number, Block[]>()
-  landscape?: ReturnType<typeof terrain>
+  landscape?: Terrain
   sun = new T.DirectionalLight(0xffe1b4, 2.55)
   hemi = new T.HemisphereLight(0xcceaff, 0xc5a187, 1.55)
   sky: ReturnType<typeof skyDome> | null = null
@@ -69,14 +95,35 @@ export class World {
   animateMarket?: (time: number) => void
   s: Game
   cfg: typeof settings
-  constructor(s: Game, cfg: typeof settings) {
+  constructor(s: Game, cfg: typeof settings, defer = false) {
     this.s = s
     this.cfg = cfg
     this.scene.add(this.hemi, this.sun, this.sun.target)
     this.sun.position.set(36, 50, -34)
-    if (s.mode === 'space' || s.mode === 'station') this.space()
-    else if (s.mode === 'cabin') this.cabin()
-    else this.land()
+    if (!defer)
+      for (const _ of this.build()) {
+        /* Synchronous rebuilds share the same creation steps. */
+      }
+  }
+  private *build() {
+    if (this.s.mode === 'space' || this.s.mode === 'station') yield* this.space()
+    else if (this.s.mode === 'cabin') this.cabin()
+    else yield* this.land()
+  }
+  static async prepare(s: Game, cfg: typeof settings, yieldTask: () => Promise<unknown>) {
+    const world = new World(s, cfg, true)
+    let deadline = performance.now() + 6
+    try {
+      for (const _ of world.build()) {
+        if (performance.now() < deadline) continue
+        await yieldTask()
+        deadline = performance.now() + 6
+      }
+      return world
+    } catch (error) {
+      dispose(world.scene)
+      throw error
+    }
   }
   ground(x: number, z: number) {
     return this.s.mode === 'land' ? (this.landscape?.sample(x, z) ?? height(x, z, this.s.p)) : 0
@@ -186,6 +233,7 @@ export class World {
   }
   room(x: number, z: number, id: number, turn = 0, index = -1) {
     this.landscape?.clearPad(x, z)
+    this.mapStructures.push({ x, z, w: 5.85, d: 5.85 })
     // Repeated outposts share geometry, materials and signage within this world.
     if (!this.modules.has(id)) this.modules.set(id, pod(id, this.s.p))
     const obj = this.modules.get(id)!.clone()
@@ -249,7 +297,7 @@ export class World {
       phase: Math.random() * 6,
     })
   }
-  land() {
+  private *land() {
     const { p, base, ship } = this.s,
       w = worlds[p],
       rand = rng(947 + p)
@@ -261,7 +309,7 @@ export class World {
     Object.assign(this.sun.shadow.camera, { left: -33, right: 33, top: 33, bottom: -33, near: 0.2, far: 165 })
     this.sun.shadow.normalBias = 0.036
     this.sun.shadow.bias = -0.00023
-    this.landscape = terrain(this.scene, p, this.cfg.density, this.terrainBlock)
+    this.landscape = yield* terrain(this.scene, p, this.cfg.density, this.terrainBlock)
     const shipObj = shuttle(ship)
     shipObj.position.set(-10, 0, 4)
     this.scene.add(shipObj)
@@ -277,7 +325,7 @@ export class World {
     this.room(-7, -77, 3)
     this.room(40, -5, 10)
     this.room(47, -5, 2)
-    this.populate()
+    yield* this.populate()
     const m = new Parts()
     for (let i of [-1, 1]) {
       m.box(dark, i * 1.42, 2, 0, 0.44, 5, 0.46, 0, 0, i * -0.14)
@@ -297,10 +345,15 @@ export class World {
     this.scene.add(wreck)
     this.block(-52, -32, 7, 6, 3)
     this.point('wreck', 'Schiffswrack', -52, -27, new T.Group())
-    if (!p) base.forEach((b, i) => this.room(b.x, b.z, b.id, b.turn, i))
+    if (!p)
+      for (const [i, b] of base.entries()) {
+        this.room(b.x, b.z, b.id, b.turn, i)
+        yield
+      }
     const ores = [0xade1fd, 0xff8541, 0x87ffe8, 0xbbec65]
     const samples: T.Object3D[] = []
     for (let i = 0; i < 152; i++) {
+      if (i % 8 === 0) yield
       let [x, z] = [
         [-3, 10],
         [4, 8],
@@ -363,7 +416,7 @@ export class World {
         p === 2 ? 'Sumpfjäger' : 'Söldner',
       )
     if (p === 5) this.enemy('warden', 'boss', 0, -65, 560, 'Archivwächter')
-    this.wilderness(samples, wreck)
+    yield* this.wilderness(samples, wreck)
     this.wildlife(creature(p))
     const particles = new Float32Array(1100 * 3)
     for (let i = 0; i < particles.length; i++) particles[i] = rand() * 36 - 18
@@ -409,7 +462,7 @@ export class World {
       mesh: h.rooms[floor],
     }
   }
-  populate() {
+  private *populate() {
     const p = this.s.p
     this.scene.add(this.roomLight)
     const trader = this.point('shop', 'Freie Händler', 40, 0, person(p))
@@ -420,13 +473,18 @@ export class World {
       return worker
     })
     for (const t of communities[p]) {
+      yield
       const { x, z, kind, id, name } = t
       const y = this.ground(x, z)
       const {
         group: area,
         houses,
         obstacles,
-      } = district(t, p, (a, b, w, d, h, base) => this.terrainBlock(x + a, z + b, w, d, h, y + base))
+        roads,
+        tents,
+      } = yield* district(t, p, (a, b, w, d, h, base) => this.terrainBlock(x + a, z + b, w, d, h, y + base))
+      for (const road of roads) this.mapRoads.push({ ...road, x: x + road.x, z: z + road.z })
+      for (const tent of tents) this.mapTents.push({ ...tent, x: x + tent.x, z: z + tent.z })
       if (kind === 'city') this.transit = area.children.filter((obj) => obj.name === 'transit')
       const point = this.point(id, name, x, z, area, kind)
       this.districts.push(point)
@@ -444,6 +502,7 @@ export class World {
         continue
       }
       for (const h of houses) {
+        yield
         const rooms: T.Group[] = []
         for (let i = 0; i < h.floors; i++) {
           const job = (h.trade + i) % trades.length
@@ -458,7 +517,8 @@ export class World {
         }
         this.houses.push({ ...h, x: x + h.x, z: z + h.z, y, rooms })
       }
-      plans(p, houses, obstacles, t.radius).forEach((plan, i) => {
+      let i = 0
+      for (const plan of plans(p, houses, obstacles, t.radius)) {
         const q: Point = this.point(
           id + (plan.vendor ? 'market' : 'local' + i),
           cultures[p].people + ' · ' + plan.title,
@@ -469,7 +529,9 @@ export class World {
           i,
         )
         this.residents.push({ q, x, z, plan })
-      })
+        i++
+        yield
+      }
     }
     this.updateResidents()
   }
@@ -586,7 +648,7 @@ export class World {
       pose(q.mesh, phase, speed ? Math.sin(phase * (flee ? 11 : 5)) * (flee ? 0.5 : 0.25) : 0)
     }
   }
-  wilderness(samples: T.Object3D[], wreck: T.Group) {
+  private *wilderness(samples: T.Object3D[], wreck: T.Group) {
     const p = this.s.p,
       w = worlds[p],
       random = rng(8253 + p)
@@ -595,8 +657,9 @@ export class World {
     const ore = (id: string, x: number, z: number, k: number) => {
       this.point(p + 'vein' + id, w.ore[k], x, z, samples[k].clone(), 'ore', k)
     }
-    expeditions[p].forEach((site, index) => {
-      if (!site) return
+    for (const [index, site] of expeditions[p].entries()) {
+      if (!site) continue
+      yield
       const { x, z, id, name, type } = site
       this.point(id, name, x, z, beacon.clone(), 'survey', index)
       this.block(x, z, 1.1, 1.1, 1.7)
@@ -608,9 +671,10 @@ export class World {
         this.enemy(id + 'guard', 'drone', x + 7, z + 10, 70 + 15 * p, 'Wachdrohne')
       else if (type === 'Kristallhain' && (p === 2 || p === 4))
         this.enemy(id + 'guard', 'beast', x - 7, z + 9, 115, 'Revierjäger')
-    })
+    }
     // Small independent deposits between landmarks, with stable IDs for respawn.
     for (let i = 0; i < 430; i++) {
+      if (i % 20 === 0) yield
       const x = (random() * 2 - 1) * (landLimit - 6),
         z = (random() * 2 - 1) * (landLimit - 6)
       if (Math.max(Math.abs(x), Math.abs(z)) < 105) continue
@@ -635,6 +699,7 @@ export class World {
       obj.position.set(x + dx, this.ground(x + dx, z + dz) + dy, z + dz)
       this.scene.add(obj)
       this.block(x + dx, z + dz, width, depth, h)
+      if (type !== 'Kristallhain') this.mapStructures.push({ x: x + dx, z: z + dz, w: width, d: depth })
     }
     switch (type) {
       case 'Schutzhütte':
@@ -752,7 +817,7 @@ export class World {
     this.point('cargo', 'Frachtraum', 1.73, 0, new T.Group())
     this.point('exit', 'Ausstieg', 0, 5, new T.Group())
   }
-  space() {
+  private *space() {
     const indoor = this.s.mode === 'station',
       rand = rng(234)
     this.scene.background = new T.Color(0x020714)
@@ -774,6 +839,7 @@ export class World {
       this.animateMarket = bazaar(this)
     }
     for (const body of planets) {
+      yield
       const { id, index, name, center, radius } = body
       const globe = new T.Mesh(new T.SphereGeometry(radius, 80, 56), planetMaterial(index, true))
       this.globes.push(globe)

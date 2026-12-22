@@ -1,122 +1,186 @@
 .surface-grid {
   display: grid;
-  grid-template-columns: minmax(300px, 1fr) minmax(290px, 0.72fr);
+  grid-template-columns: minmax(300px, 1.3fr) minmax(275px, 1fr);
+  align-items: start;
   gap: 24px;
-  max-width: 1150px;
+  max-width: 1120px;
   margin: auto;
 }
-.surface-grid > div:first-child {
-  width: min(100%, 62vh);
-  margin: auto;
+.surface-chart {
+  width: min(100%, 60vh);
+  justify-self: center;
 }
-.surface-caption {
+.surface-caption,
+.surface-controls {
   display: flex;
-  flex-wrap: wrap;
+  align-items: center;
   justify-content: space-between;
-  margin-bottom: 9px;
+  gap: 8px;
+  flex-wrap: wrap;
 }
+.surface-caption { margin-bottom: 8px; }
+.surface-caption {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+}
+.surface-target {
+  color: var(--console-accent);
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  text-align: center;
+}
+.surface-controls { margin-top: 8px; }
 .surface-caption small,
-.surface-nav small {
-  font-size: 11px;
-}
+.surface-nav small,
+.surface-controls { font: 11px var(--mono); }
 .surface-map {
   position: relative;
   aspect-ratio: 1;
-  border: 1px solid var(--console-line);
-  isolation: isolate;
+  box-shadow: 0 0 0 1px var(--console-line);
+  background: #101b20;
+  overflow: hidden;
+  touch-action: none;
 }
-.surface-map::before {
-  content: '';
+.surface-map:focus-visible { outline: 2px solid var(--console-focus); }
+.surface-map.can-pan { cursor: grab; }
+.surface-map.can-pan:active { cursor: grabbing; }
+.surface-map canvas,
+.surface-leaders { pointer-events: none; }
+.surface-leaders {
   position: absolute;
   inset: 0;
-  background:
-    repeating-linear-gradient(90deg, #a4eef543 0 1px, transparent 1px 20%),
-    repeating-linear-gradient(#a4eef543 0 1px, transparent 1px 20%);
-  z-index: -1;
+  width: 100%;
+  height: 100%;
+  stroke: #d2e5e9;
+  stroke-width: 1;
+  fill: #e4f5f9;
 }
-.surface-map canvas {
-  z-index: -2;
-}
+.surface-leaders path { fill: none; vector-effect: non-scaling-stroke; }
 .surface-pin,
 .surface-player {
   position: absolute;
   transform: translate(-50%, -50%);
 }
-.surface-pin.above {
-  margin-top: -22px;
-}
-.surface-pin.below {
-  margin-top: 22px;
-}
+.surface-pin:focus-within,
+.surface-pin:hover { z-index: 3; }
 .surface-player {
-  color: var(--amber);
-  font-size: 20px;
-  text-shadow: 0 1px 5px black;
+  z-index: 4;
+  color: #ffcc86;
+  font-size: 21px;
+  line-height: 1;
+  text-shadow: 0 1px 4px black, 0 0 5px black;
   pointer-events: none;
 }
-.surface-pin button {
-  font: 12px var(--mono);
-  padding: 3px 5px;
-  background: #0a1921db;
-  border-color: #86cde583;
-  color: #c3efff;
+.surface-scale {
+  color: var(--console-muted);
+  font: 10px var(--mono);
+  text-align: center;
+  border: 1px solid var(--console-muted);
+  border-top: 0;
   white-space: nowrap;
 }
-.surface-pin .local-pin {
-  background: none;
-  border: none;
-  font-size: 15px;
-  line-height: 1;
-  padding: 0;
-  text-shadow: 0 1px 3px black;
+.surface-zoom,
+.surface-key {
+  display: flex;
+  align-items: center;
+  gap: 6px;
 }
-.surface-pin .surveyed {
-  color: #85ebbb;
-  border-color: #85ebbb;
+.surface-zoom button { justify-content: center; padding: 4px 7px; min-width: 25px; }
+.surface-key { color: var(--console-muted); }
+.building-key, .road-key {
+  width: 10px;
+  height: 8px;
+  background: #b4c9ba;
+  display: inline-block;
 }
-.surface-pin .selected,
-.console .surface-pin button:hover:not(:disabled) {
-  background: var(--console-accent);
-  color: #0a1318;
-}
+.road-key { background: #14202c; border: 1px solid #78909b; height: 5px; }
 .surface-nav {
   display: flex;
   flex-direction: column;
-  gap: 14px;
-  max-height: 65vh;
+  gap: 12px;
+  min-width: 0;
+  max-height: min(67vh, 570px);
 }
 .surface-nav .flex button {
   flex: 1;
   justify-content: center;
-  padding: 10px;
+  padding: 9px;
 }
 .destinations {
   overflow-y: auto;
-  scrollbar-color: #39546b #06111b;
-  padding-right: 10px;
+  scrollbar-color: #39546e #06111b;
+  padding-right: 6px;
+}
+.surface-destination {
+  display: flex;
+  gap: 3px;
+  margin-bottom: 3px;
 }
 .destinations button {
-  width: 100%;
-  padding: 9px 11px;
-  margin-bottom: 3px;
+  padding: 6px 10px;
   background: #1c2c32;
   border-color: transparent;
 }
-.destinations button span {
-  color: var(--blue);
-  width: 16px;
+.surface-entry {
+  flex: 1;
+  min-width: 0;
 }
-.destinations button small {
-  margin-left: auto;
-}
+.surface-entry small { margin-left: auto; white-space: nowrap; color: var(--console-muted); }
+.surface-entry span { display: flex; }
+.surface-entry svg { width: 17px; height: 17px; color: var(--marker); }
+.surface-detail svg { width: 17px; height: 17px; }
 .destinations > small {
-  margin: 17px 0 9px;
+  display: block;
+  margin: 13px 0 7px;
   color: var(--console-accent);
 }
+.map-marker,
+.surface-entry { --marker: #bce5f3; }
+.surface-grid :is(.city, .village, .shop) { --marker: #9af0c7; }
+.surface-grid :is(.crash, .camp) { --marker: #ff9f87; }
+.surface-grid :is(.relay, .station, .solar) { --marker: #a3defa; }
+.surface-grid :is(.cargo, .gate, .drill, .site) { --marker: #f4c88f; }
+.surface-grid .crystal { --marker: #e4b0ff; }
+.surface-pin .map-marker {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 25px;
+  height: 25px;
+  padding: 0;
+  border-radius: 5px;
+  background: #081822f2;
+  color: var(--marker);
+  border: 1px solid #a9c3cf85;
+  box-shadow: 0 1px 4px #000b;
+}
+.map-marker svg { width: 17px; height: 17px; }
+.map-marker i {
+  position: absolute;
+  top: -4px;
+  right: -4px;
+  width: 11px;
+  height: 11px;
+  display: grid;
+  place-items: center;
+  color: #071a17;
+  background: #8be5b3;
+  border-radius: 50%;
+  font: 10px/1 var(--mono);
+}
+.surface-pin .surveyed { border-color: #8be5b3; }
+.surface-pin .selected,
+.console .surface-pin button:hover:not(:disabled),
+.console .surface-pin button:focus-visible {
+  background: var(--console-accent);
+  border-color: var(--console-accent);
+  color: #0a1318;
+}
+.destinations .surface-entry.selected { border-color: var(--console-accent); }
 @media (max-width: 900px) {
-  .surface-grid {
-    grid-template-columns: minmax(0, 1fr);
-  }
+  .surface-grid { grid-template-columns: minmax(0, 1fr); }
+  .surface-nav { max-height: none; }
 }
 #menu.console {
   background: radial-gradient(ellipse at 68% 22%, #0b2233ca, #04090eec 78%);
@@ -1020,6 +1084,3 @@
     height: 340px;
   }
 }
-.surface-pin .camp, .destinations .camp span { color: #ff816b; }
-.surface-pin .city, .surface-pin .village, .destinations .city span, .destinations .village span { color: #8affca; }
-.surface-pin .city { font-size: 21px; }
