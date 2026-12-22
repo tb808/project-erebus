@@ -55,7 +55,7 @@ export const worlds = [
     name: 'Cryon',
     kind: 'Eisplanet',
     site: 'Radarstation Boreas',
-    ore: ['Kryokristall', 'Eisgas', 'Silizium', 'Quarz'],
+    ore: ['Kryokristall', 'Eisgas', 'Silizium', 'Eisen'],
     temp: -78,
     g: 0.65,
     weather: 'Schneesturm',
@@ -166,7 +166,6 @@ export const recipes: [string, number, Stock, number][] = [
 export const prices: Stock = {
   Eisen: 22,
   Kupfer: 28,
-  Silizium: 32,
   Biomasse: 24,
   Munition: 2,
   Medikit: 75,

@@ -14,7 +14,8 @@ export const settings = {
 }
 export function fresh() {
   return {
-    v: 1,
+    v: 2,
+    pact: 0,
     mode: 'land' as 'land' | 'space' | 'cabin' | 'station',
     x: 0,
     z: 18,
@@ -27,8 +28,8 @@ export function fresh() {
     oxygen: 100,
     shield: 35,
     clock: 0,
-    credits: 180,
-    inv: { Eisen: 4, Kupfer: 2, Munition: 72, Medikit: 3, Sauerstoff: 2 } as Stock,
+    credits: 40,
+    inv: { Eisen: 4, Kupfer: 2, Munition: 72, Medikit: 3, Sauerstoff: 1 } as Stock,
     warehouse: {} as Stock,
     cargo: {} as Stock,
     gun: 0,
@@ -75,15 +76,17 @@ export const weight = (b: Stock) =>
   Object.entries(b).reduce((a, [k, n]) => a + n * (['Munition', 'Zellen'].includes(k) ? 0.02 : 0.5), 0)
 export const limit = (s: Game) => 45 + (s.tech.includes(0) ? 40 : 0) + (s.rover ? 45 : 0)
 export const storage = (s: Game) => s.base.filter((b) => b.id === 2).length * 80
-export const maxHull = (s: Game) => ships[s.ship][3] + (s.up.includes(1) ? 70 : 0)
-export const maxShield = (s: Game) => 35 + (s.tech.includes(4) ? 60 : 0)
+export const maxHull = (s: Game) => ships[s.ship][3] + (s.up.includes(1) ? 70 : 0) + (s.pact === 2 ? 40 : 0)
+export const maxShield = (s: Game) => 35 + (s.tech.includes(4) ? 60 : 0) + (s.pact === 1 ? 20 : 0)
 export const magazineSize = (id: number, mods: readonly string[]) =>
   Math.floor(weapons[id][3] * (mods.includes(id + 'm') ? 1.5 : 1))
 export const mag = (s: Game) => magazineSize(s.gun, s.mods)
 export const ammo = (s: Game) => (s.gun >= 5 ? 'Zellen' : 'Munition')
 export function advance(s: Game) {
   if (s.step >= story.length - 1) return 0
-  const reward = story[s.step++][4]
+  const { credits: reward, gift, alliance } = story[s.step++]
+  if (gift) for (const [k, n] of Object.entries(gift)) add(s.inv, k, n)
+  if (alliance) s.rep[5] += 10
   s.credits += reward
   s.xp += 150
   s.rep[0] += 2
@@ -143,9 +146,9 @@ export function tickBase(s: Game, dt: number) {
       const n = s.staff.includes(0) ? 2 : 1
       if (b.id === 14 && pay(w, { Eisen: 3 })) add(w, 'Platten', 2)
       if (weight(w) + n > storage(s)) continue
-      if (b.id === 6) add(w, ['Eisen', 'Silizium', 'Kupfer'][Math.floor(s.clock / 30) % 3], 2 * n)
+      if (b.id === 6) add(w, ['Eisen', 'Kupfer'][Math.floor(s.clock / 30) % 2], n)
       if (b.id === 8) add(w, 'Heilkraut', n)
       if (b.id === 13) add(w, 'Medikit', n)
-      if (b.id === 10 && s.staff.includes(1) && pay(w, { Platten: 1 })) s.credits += 60
+      if (b.id === 10 && s.staff.includes(1) && pay(w, { Platten: 1 })) s.credits += 10
     }
 }

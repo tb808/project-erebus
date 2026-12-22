@@ -8,13 +8,15 @@ Spiele die Alpha direkt im Browser. [Project Erebus auf GitHub Pages](https://tb
 
 Für die Offline-Version erstelle einen Build und öffne `dist/index.html` per Doppelklick in Chrome oder Edge mit aktiviertem WebGL 2. Die Datei enthält das Spiel, Bilder, Schriftarten und Lizenztexte. Du kannst sie einzeln kopieren und ohne Internet oder Node.js abspielen.
 
-Wähle **Neues Spiel**. Nach der Notlandung auf Aether siehst du links die Fähre und vor dir den Weg zur Station.
+Wähle **Neues Spiel** für die vollständige Kampagne. Du landest mit einer beschädigten Fähre auf Aether. Vor dir wartet Mara, die Sanitäterin. Gehe mit **WASD** zu ihr und sprich sie mit **E** an.
 
-1. Drücke **B**, wähle beim Wohnmodul **Platzieren** und bestätige den blauen Umriss mit Linksklick. Drehe das Modul mit **R**. Bei roter Vorschau wechsle die Fläche.
-2. Gehe zu den hellblauen und orangefarbenen Kristallen. Mit **E** sammelst du Eisen und Kupfer. Die Reparatur braucht vier Eisen und zwei Kupfer. Mit **Q** markierst du weitere Vorkommen.
-3. Gehe ans Heck der Fähre und repariere sie mit **E**. Folge der gelben Markierung zur Forschungsstation im Norden. Das Terminal befindet sich vor dem Gebäude. Öffne mit **J** das Journal.
-4. Kehre zur Fähre zurück und steige am Heck ein. Gehe im Schiff zum Cockpit und drücke **E**. Alle sechs Planeten liegen im selben Raum, ihre Mittelpunkte sind zwischen 3,6 und 13,7 km voneinander entfernt. Fliege selbst oder öffne mit **M** die Sternenkarte. Wähle ein Ziel und klicke auf **Anflug** für den Flugassistenten oder **Sprung nach …** für die Abkürzung. Mit **E** landest du im Zielorbit. Erebus-6 bleibt bis zur Archivmission gesperrt.
-5. Entdecke die sechs Welten. Im Journal kannst du unabhängig vom Hauptziel Aufträge annehmen und Belohnungen abholen. Die letzte Entscheidung schliesst die Geschichte ab. Du kannst danach weiterspielen.
+1. Richte ein Wohnmodul für Verletzte ein. Wähle mit **B** das Modul und **Platzieren**, drehe mit **R** und bestätige den blauen Umriss mit Linksklick. Am Wohnmodul füllt **E** Gesundheit und Sauerstoff auf.
+2. Hilf Liv am Wrack und Toma am Markt. Nutze **Q** für die Rohstoffsuche und **E** zum Abbauen. Dein Journal (**J**) zeigt den Auftrag, die Teile für die Fähre und die nächsten Schritte. Unter **Abgeschlossene Ziele** kannst du frühere Anleitungen nachlesen.
+3. Triff die Talwacht in Lindenhafen. Entschärfe die Lage im Banditenlager, befreie Enno und wähle mit Juna den Bonus für euer Bündnis. Baue Pumpe, Regler und Spule am Heck der Fähre ein.
+4. Sichere den Flugcode und packe zwei Sauerstoffflaschen ein. Steige mit **E** am Heck ein und starte am Cockpit. Im All öffnet **M** die Sternenkarte. Mit **Anflug** fliegt der Assistent, **Sprung** kürzt den Weg ab. Im Zielorbit landest du mit **E**.
+5. Die Geschichte öffnet nacheinander Varkon, Nyxis, Cryon, Ignaris und Erebus-6. Im freien Flug bleiben gesperrte Umlaufbahnen ausser Reichweite. Die Sternenkarte zeigt für jede Welt die Freischaltbedingung und die benötigte Ausrüstung. Alle freigeschalteten Ziele bleiben zugänglich.
+
+Frühere Spielstände werden beim Laden dem neuen Kapitel zugeordnet. Vor der ersten Reparatur beginnt die Handlung wieder bei Mara. Ab der früheren Reparatur ist der Schildbonus der Talwacht aktiv. Wer auf einer noch gesperrten Welt gespeichert hat, kehrt nach Aether zurück. Basis, Ausrüstung und Entdeckungen bleiben erhalten. Für die vollständige neue Handlung kannst du den bisherigen Spielstand zuerst auf einem manuellen Platz sichern.
 
 ## Handelsstation Meridian
 
@@ -39,11 +41,29 @@ Falls der Browser den Mauszeiger freigibt, klicke auf **Weiterspielen**. Im Paus
 
 ## Versorgung und Fortschritt
 
+### Rohstoffe und Höhlen
+
+Auf jedem Planeten liegen zwei begehbare Höhlen. Öffne mit **M** die Karte, wähle einen der türkis markierten Eingänge und gehe direkt hinein. Mit **F** schaltest du das Licht ein, mit **Q** ortest du Erz. Nach dem Abbau weist dir die goldene Markierung den Weg zum Ausgang. Achte auch unter Tage auf Temperatur und Sauerstoff.
+
+| Planet | Höhlen | Rohstoffe unter Tage |
+| --- | --- | --- |
+| Aether | Moosgrotte und Wurzelklamm | Silizium |
+| Varkon | Ockergewölbe und Salzdom | Quarz |
+| Nyxis | Sporengrotte und Pilzkathedrale | Leuchtkristall |
+| Cryon | Blauer Schlund und Reifgalerie | Kryokristall, Silizium |
+| Ignaris | Glutröhre und Basaltschlund | Thermalkristall |
+| Erebus-6 | Echokrypta und Tiefenspeicher | Energiekern, Leuchtkristall |
+
+Diese Mineralien gibt es ausschliesslich in Höhlen. Auch auf Meridian kannst du sie nur verkaufen. Mit **E** erhältst du ein Stück, mit dem Multitool (**2** und Linksklick) zwei. Jede Stufe Technik erhöht die Chance auf ein zusätzliches Stück um 20 Prozentpunkte. Vorkommen an der Oberfläche erneuern sich nach sechs Minuten Spielzeit, Höhlenvorkommen nach acht. Für die erste Solaranlage brauchst du zwei Silizium aus der Moosgrotte und zwei Kupfer von der Oberfläche.
+
+### Basis und Ausrüstung
+
 - **Basis** zeigt Verbrauch und Erzeugung. Solaranlagen liefern nachts keine Energie. Mit dem Pfeil verschiebst du ein Gebäude in der Prioritätsliste nach oben. Gebäudefunktionen sind bei ausreichender Energie auf Aether über die Menüs zugänglich.
 - Für automatische Produktion brauchst du eine Lagerhalle. Förderturm, Gewächshaus, Medizinstation und Raffinerie arbeiten alle 30 Sekunden Spielzeit. Ein Techniker verbessert den Ertrag. Die Händlerin verkauft Platten im Handelszentrum.
 - **Inventar → Herstellen** bietet einfache Rezepte überall und weitere mit aktiver Werkstatt. Unter **Ausrüstung** verteilst du Fähigkeitspunkte und kaufst an einem Handelsposten oder mit aktiver Waffenwerkstatt Modifikationen.
 - Klicke unter **Ausrüstung** oder im **Handel** auf eine Waffe, um sie in 3D anzusehen. Ziehen dreht das Modell, das Mausrad zoomt und **↺** setzt die Ansicht zurück. Unter **Modifikationen** kannst du Aufsätze kostenlos ein- und ausblenden und mit dem **Grundmodell** vergleichen. Erst der Klick auf den Preis kauft und montiert den jeweiligen Aufsatz dauerhaft.
-- Kälte und Hitze kosten Gesundheit. Nutze die Forschung auf Aether für Schutzkleidung und nimm Sauerstoff mit. Der Scanner erfasst Tiere in der Nähe automatisch im Lexikon.
+- Auf Varkon, Cryon, Ignaris und Erebus-6 verbraucht dein Anzug Sauerstoff. Eine Flasche kostet unter **I → Herstellen** ein Silizium. Mit **5** füllst du deinen Tank auf. Auf Nyxis schützt ein Filter im Rucksack vor Giftwolken und dem Sumpf.
+- Erforsche vor Cryon den Polaranzug und vor Ignaris den Hitzeschild auf Aether. Dafür brauchst du Strom und ein Forschungsmodul. Die Ausrüstung wirkt automatisch. Lava bleibt gefährlich.
 - Öffne auf der Oberfläche mit **M** die Geländekarte. Die Symbole zeigen den Ortstyp. Klicke ein Symbol oder einen Listeneintrag an, um einen Wegpunkt zu setzen. Die Lupe neben einer Siedlung oder einem Lager zeigt Gebäude und Wege im Detail. Mit dem Mausrad zoomst du und durch Ziehen verschiebst du die Karte. **Q** markiert unerkundete Signale im Umkreis von 180 Metern. Drücke **E** am Leuchtsignal, um den Ort zu erfassen und eine einmalige Belohnung zu erhalten. An diesen Signalen kannst du jederzeit Sauerstoff auffüllen. Mit **Hauptmission** auf der Karte kehrst du zur Missionsnavigation zurück.
 - Spielstände liegen im jeweiligen Browserprofil. Es gibt einen automatischen und drei manuelle Plätze. **Spielstände → Export** sichert eine JSON-Datei. Der Import überschreibt Platz 3. Vor dem Wechsel von Browser, Dateipfad oder Webadresse empfiehlt sich ein Export. Einstellungen bleiben im lokalen Profil.
 
@@ -51,13 +71,22 @@ Falls der Browser den Mauszeiger freigibt, klicke auf **Weiterspielen**. Im Paus
 
 Jeder der sechs Planeten hat ein zusammenhängendes, 1 296 × 1 296 Meter grosses Landegebiet. Im Zentrum liegen die Fähre, die Händler und das Missionsziel. In den 24 umliegenden Sektoren warten unter anderem Schutzhütten, Frachtwracks, Kristallhaine und bewachte Bohrfelder. Auf Aether kannst du auch ausserhalb des Zentrums auf ebenen Flächen bauen.
 
-Zusätzlich gibt es pro Planet eine Stadt, drei Dörfer und drei Banditenlager. Mit **M** markierst du eine grüne Siedlung oder ein rotes Lager. In den Lagern patrouillieren je vier bewaffnete Banditen.
+Auf jedem Planeten findest du **drei Städte**, drei Dörfer und drei Banditenlager. Drücke **M** und wähle unter **Städte** ein Ziel. Die Liste zeigt die lokale Gemeinschaft, die Einwohnerzahl und die Entfernung. Mit der Lupe öffnest du den Grundriss. In den roten Lagern patrouillieren je vier bewaffnete Banditen.
 
-Alle 24 Stadthäuser und je sieben Häuser pro Dorf haben zwei offene Eingänge. In mehrstöckigen Häusern stellst du dich auf den **blauen Leuchtring** und drückst **E**. Der Lift bringt dich jeweils eine Etage höher und vom obersten Stockwerk zurück ins Erdgeschoss. Innen bist du vor dem Wetter geschützt und kannst Sauerstoff auffüllen.
+Die drei Städte haben jeweils 24, 14 und 18 bewohnte Häuser. In jedem Dorf gibt es sieben. Jedes Haus hat zwei offene Eingänge. In mehrstöckigen Häusern stellst du dich auf den **blauen Leuchtring** und drückst **E**. Der Lift bringt dich jeweils eine Etage höher und vom obersten Stockwerk zurück ins Erdgeschoss. Innen bist du vor dem Wetter geschützt und kannst Sauerstoff auffüllen.
 
 Die Ortszeit steht oben rechts. Morgens gehen die Bewohner von zu Hause zur Arbeit, tagsüber erledigen sie Aufträge, mittags und nach der Arbeit treffen sie sich auf dem Platz. Nachts schlafen sie in ihren Wohnungen. Mit **E** sprichst du wache Bewohner an und handelst während der Marktzeit bei der Händlerin. Die freien Händler an der Landestelle bleiben rund um die Uhr erreichbar.
 
-| Planet | Landschaft | Bevölkerung | Tier oder Maschine |
+| Planet | Stadt mit 24 Einwohnern | Stadt mit 14 Einwohnern | Stadt mit 18 Einwohnern |
+| --- | --- | --- | --- |
+| Aether | Lindenhafen · Talwacht | Kronenau · Kronengärtner | Sonnenwerft · Segelbauer |
+| Varkon | Qas Alur · Sarun | Tazir · Salzgilde | Miraj · Sternleser |
+| Nyxis | Luma · Lyr | Kelua · Kelui | Sirren · Nebelfänger |
+| Cryon | Kaldvik · Eiswanderer | Frostholm · Polarfunker | Iskrone · Firnhüter |
+| Ignaris | Schlackentor · Schmiedebund | Aschenwall · Obsidianbund | Kupfergrat · Erzgiesser |
+| Erebus-6 | Nexus · Resonanz | Parallaxe · Archivare | Helix · Lichtweber |
+
+| Planet | Landschaft | Bevölkerung der Dörfer | Tier oder Maschine |
 | --- | --- | --- | --- |
 | Aether | Flusstal, Seen und bewaldete Berghänge | Talwacht | Sichelhirsch |
 | Varkon | Dünen, Tafelberge und ein Canyon mit Oase | Sarun | Dünenläufer |
@@ -66,7 +95,7 @@ Die Ortszeit steht oben rechts. Morgens gehen die Bewohner von zu Hause zur Arbe
 | Ignaris | Vulkanberge und Lavafelder mit Basaltübergängen | Schmiedebund | Glutjäger |
 | Erebus-6 | Terrassen, Kanäle und Hochhausruinen | Resonanz | Speicherwächter |
 
-Enthalten sind sechs Kapitel mit drei selbst ausgearbeiteten Schlussvarianten, sechs Nebenaufträge, sieben Waffen, vier Schiffvarianten und 15 Basismodule.
+Die Kampagne umfasst sieben Kapitel mit 31 Zielen, davon 14 vor dem ersten Abflug. Es gibt drei Schlussvarianten, sechs Nebenaufträge, sieben Waffen, vier Schiffvarianten und 15 Basismodule.
 
 Die 3D-Welt nutzt stilisierte, prozedural erzeugte Geometrie. Die Abbildungen aus der PDF wurden nicht übernommen. Das generierte Titelbild ist eine Illustration. Der Flug zwischen den Planeten und Meridian ist durchgehend. Beim Landen, Andocken und Starten wechselt die Szene. Schiffe teilen sich ein Innenraumlayout. Der Rover ist ein schneller Fahrmodus. Mitarbeiter werden über die Basisverwaltung simuliert. Die NPCs haben einfache Verhaltensmuster. Ausgedehnte Städte, mehrere Landezonen pro Planet, komplexe Fraktionssimulation, weitere Fahrzeuge, frei kombinierbare Einzelwände, Leitern und mehrstöckige Konstruktionen gehören zum weiteren Ausbau.
 
@@ -85,7 +114,7 @@ Der Build erzeugt **dist/index.html**. Bei einem Push auf `main` prüft GitHub A
 
 Three.js übernimmt Darstellung und Strahlberechnungen. Die Spiellogik nutzt eigene Kollisions- und Bewegungsberechnungen. Spielstände verwenden IndexedDB mit localStorage als Ausweichmöglichkeit. Web Audio erzeugt Klang und Geräusche. Die eingebetteten Lizenzen stehen im HTML unter `licenses`.
 
-- **src/data.ts**, **src/story.ts** und **src/state.ts** enthalten Spielwerte, Missionen und Wirtschaftsregeln.
+- **src/data.ts**, **src/story.ts**, **src/campaign.ts** und **src/state.ts** enthalten Spielwerte, Missionen, Navigation, Umweltbedingungen und Wirtschaftsregeln.
 - **src/world.ts**, **src/terrain.ts**, **src/buildings.ts**, **src/models.ts**, **src/orbit.ts** und **src/landmarks.ts** erzeugen die 3D-Szenen.
 - **src/settlements.ts** legt Siedlungen und Lager an. **src/interiors.ts** richtet die Räume ein. **src/characters.ts** und **src/routines.ts** steuern Figuren, Berufe und Tagesabläufe.
 - **src/engine.ts** verbindet Eingaben, Bewegung, Kämpfe, Zielverfolgung und HUD.

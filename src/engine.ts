@@ -23,7 +23,10 @@ import {
   unlock,
 } from './state.ts'
 import { worlds, ships, weapons, buildings } from './data.ts'
-import { chapters, story } from './story.ts'
+import { access, blockaded, chapters, completed, contactLine, lockReason, story } from './story.ts'
+import { atMission, environment, objectiveMet, taskHint, taskTarget, taskTitle } from './campaign.ts'
+import { migrate } from './save.ts'
+import { insideCave, oreYield, regrowth, caveWall, nearCave } from './geology.ts'
 import { gun, weaponModel, Parts, gray, blue, dark, orange } from './models.ts'
 import { pod } from './buildings.ts'
 import { pose } from './characters.ts'
@@ -57,7 +60,6 @@ import {
 } from './system.ts'
 
 const rad = Math.PI / 180
-const repair = { Eisen: 4, Kupfer: 2 }
 const keys = new Set<string>()
 export class Engine {
   s = fresh()
@@ -153,6 +155,17 @@ export class Engine {
   }
   load(data: Game) {
     if (this.transition || !this.initGL()) return
+    migrate(data)
+    // An old surface save can be inside the footprint of a new cliff.
+    if (data.mode === 'land' && caveWall(data.p, data.x, data.z, 0.34)) {
+      const cave = nearCave(data.p, data.x, data.z, 0.34)!
+      Object.assign(data, {
+        x: cave.x,
+        y: cave.y,
+        z: cave.z - cave.direction * 3,
+        yaw: cave.direction > 0 ? Math.PI : 0,
+      })
+    }
     // The old local orbits were confined to 167 m around what is now the sun.
     if (data.mode === 'space' && position(data).length() < 180) placeShip(data, planets[data.p])
     const starting = !data.clock && !data.p && !data.step && data.mode === 'land'
@@ -160,7 +173,19 @@ export class Engine {
       starting ? 'land' : 'load',
       worlds[data.p].name,
       data,
-      () => {
+      (world) => {
+        // A save from before the expansion may now be inside a wall.
+        if (data.mode === 'land') {
+          const town = communities[data.p].find(
+            (t) => t.city && Math.hypot(data.x - t.x, data.z - t.z) < t.radius,
+          )
+          if (town) {
+            const y = world.ground(data.x, data.z)
+            if (world.solid(data.x, data.z, Math.max(y, data.y))) {
+              Object.assign(data, { x: town.x, y, z: town.z + 37, yaw: 0 })
+            }
+          }
+        }
         this.saveAt = data.clock
         this.hurt = this.delay = this.scan = this.cool = this.kick = 0
         this.energy = 100
@@ -168,7 +193,7 @@ export class Engine {
       },
       () => {
         this.ui.save()
-        if (starting) this.notify('Notlandung auf Aether · Triebwerk beschädigt')
+        if (starting) this.notify('Aether · WASD zum Gehen · E für Gespräche · J für die Story')
       },
     )
   }
@@ -314,7 +339,7 @@ export class Engine {
     kind: TransitionKind,
     label: string,
     next: Game,
-    setup: (() => void) | undefined,
+    setup: ((world: World) => void) | undefined,
     done: () => void,
   ) {
     try {
@@ -331,7 +356,7 @@ export class Engine {
           this.s = next
           this.playing = true
           this.holster = this.tool = false
-          setup?.()
+          setup?.(world)
           this.installWorld(world, kind === 'board')
           this.placeCamera()
           this.world.update(this.cam.position, 0)
@@ -578,11 +603,13 @@ export class Engine {
           'planet',
           'survey',
           'resident',
+          'contact',
           'vendor',
         ].includes(q.kind)
       )
         continue
       const d = Math.hypot(q.pos.x - s.x, q.pos.z - s.z, s.mode === 'space' ? q.pos.y - s.y : 0)
+      if (q.cave && insideCave(s.p, s.x, s.z)?.id !== q.cave) continue
       if (q.activity) {
         if (d >= 3.1 || Math.abs(q.pos.y - s.y) > 1.5 || q.activity === 'Schlafen') continue
         if (!this.world.clear(new V(s.x, s.y + 1.55, s.z), new V(q.pos.x, q.pos.y + 1.55, q.pos.z))) continue
@@ -618,18 +645,55 @@ export class Engine {
       !!(q?.kind === 'base' && this.s.base[q.index].id === 10 && grid(this.s).active[q.index])
     )
   }
+  checkObjective() {
+    if (!objectiveMet(this.s)) return false
+    this.next()
+    return true
+  }
+  resolveDialogue(choice = 0) {
+    const s = this.s,
+      m = story[s.step]
+    if (!atMission(s) || !m.target || this.near()?.id !== m.target || (!m.speech && m.id !== 'radar')) return
+    if (m.id === 'radar' && choice !== 2) {
+      this.notify(
+        choice === 1 ? 'Nur das Knacken des Eises. Versuche es höher.' : 'Windrauschen. Versuche es tiefer.',
+      )
+      this.ui.close()
+      return
+    }
+    if (m.id === 'watch') {
+      if (choice !== 1 && choice !== 2) return
+      s.pact = choice
+      s.shield = maxShield(s)
+      s.hull = maxHull(s)
+    }
+    if (m.cost && !pay(s.inv, m.cost)) return
+    if (m.id === 'radar') s.logs.push('3site')
+    this.next()
+    this.ui.open(3)
+  }
   next() {
+    const done = story[this.s.step]
     const cr = advance(this.s)
     this.s.waypoint = ''
     this.sound.play(420, 1260, 0.6)
-    this.notify('Ziel erreicht · +' + cr + ' CR · +150 XP')
+    const opened = access.indexOf(this.s.step)
+    const reward =
+      done.part ??
+      (done.alliance
+        ? 'Bündnis · ' + done.alliance
+        : opened > 0
+          ? worlds[opened].name + ' freigeschaltet'
+          : 'Ziel erreicht')
+    this.notify(reward + ' · +' + cr + ' CR · +150 XP')
     this.ui.save()
   }
   finish(j: number) {
     const s = this.s
+    if (story[s.step].id !== 'archive' || !atMission(s)) return
     s.ending = j
     for (let k = 0; k < 3; k++) s.rep[k] += j === k ? 65 : -15
-    if (j === 1) s.credits += 5000
+    if (j === 1) s.credits += 1000
     if (j === 2) {
       unlock(s, 6)
       this.refreshGun()
@@ -652,24 +716,36 @@ export class Engine {
     if (!q) return this.notify('Näher an das Ziel gehen · Q zum Scannen')
     this.sound.play()
     if (q.id === s.waypoint) s.waypoint = ''
+    const mission = story[s.step]
+    if (atMission(s) && q.id === mission.target) {
+      if (mission.cost && !has(s.inv, mission.cost)) return this.notify(taskTitle(s))
+      if (mission.speech || mission.id === 'radar') return this.ui.open(23)
+      if (mission.id === 'archive') return this.ui.open(15)
+      if (mission.cost) pay(s.inv, mission.cost)
+      if (q.kind === 'site') s.logs.push(s.p + 'site')
+      this.next()
+      this.ui.open(3)
+      return
+    }
     switch (q.kind) {
       case 'ore': {
-        const n = (q.index === 0 ? 4 : 3) + s.skill[1] + Number(this.tool)
+        const n = oreYield(this.tool, s.skill[1])
         if (weight(s.inv) + n * 0.5 > limit(s)) return this.notify('Rucksack voll · I')
-        s.taken[q.id] = s.clock + 110
+        s.taken[q.id] = s.clock + regrowth(q.name)
         q.mesh.visible = false
         add(s.inv, q.name, n)
         s.xp += 10
         this.notify('+' + n + ' ' + q.name)
-        if (s.step === 1 && has(s.inv, repair)) this.next()
+        this.checkObjective()
         break
       }
+      case 'contact':
+        this.notify(q.name + ' · ' + (contactLine(s, q.id) ?? taskTitle(s)))
+        break
       case 'ship':
-        if (s.step < 2) return this.notify(story[s.step][2])
-        if (s.step === 2) {
-          if (!pay(s.inv, repair)) return this.notify('Reparatur benötigt 4 Eisen und 2 Kupfer')
-          this.next()
-        } else this.travel('cabin', s.p)
+        if (!completed(s, 'repair')) return this.notify('Fähre beschädigt · ' + taskTitle(s))
+        if (!completed(s, 'air')) return this.notify(taskTitle(s))
+        this.travel('cabin', s.p)
         break
       case 'pilot':
         this.travel('space', s.p)
@@ -687,7 +763,6 @@ export class Engine {
         this.travel('space', s.p)
         break
       case 'planet':
-        if (locked(s, q.index)) return this.notify('Archiv gesperrt · Folge der Hauptmission')
         this.travel('land', q.index)
         break
       case 'lift':
@@ -715,7 +790,7 @@ export class Engine {
               ' m entfernt. Auf der Karte ist es rot markiert.'
             : q.index % 3 === 2
               ? 'An den Leuchtsignalen kannst du Sauerstoff auffüllen. Mit Q findest du sie.'
-              : cultures[s.p].hint
+              : (q.culture ?? cultures[s.p]).hint
         this.notify(q.name + ' · ' + q.activity + ' · ' + info)
         break
       }
@@ -730,29 +805,13 @@ export class Engine {
       case 'wreck':
         if (!s.logs.includes(s.p + 'wreck')) {
           s.logs.push(s.p + 'wreck')
-          s.credits += 300
+          s.credits += 45
           add(s.inv, 'Munition', 45)
-          this.notify('Flugschreiber geborgen · +300 CR · +45 Schuss')
+          this.notify('Flugschreiber geborgen · +45 CR · +45 Schuss')
         } else this.notify('Wrack bereits geborgen')
         break
       case 'site':
-        if (s.step === 4 && s.p === 1 && !s.dead.includes('1a'))
-          return this.notify('Der Wüstenjäger trägt die Zugangskarte')
-        if (s.step === 5 && s.p === 2 && !s.scans.includes(2))
-          return this.notify('Scanne zuerst einen Nachtsegler mit Q')
-        if (s.step === 7 && s.p === 4 && !pay(s.inv, { Thermalkristall: 1 }))
-          return this.notify('Reaktor leer · 1 Thermalkristall benötigt')
-        if (s.step === 9 && s.p === 5) this.ui.open(15)
-        else if (s.step >= 3 && s.step < 8 && s.p === story[s.step][1]) {
-          s.logs.push(s.p + 'site')
-          this.next()
-          this.ui.open(3)
-        } else
-          this.notify(
-            s.step === 8 && s.p === 5
-              ? 'Sicherheitssperre · Wächter aktiv'
-              : 'Keine neuen Daten · Journal mit J',
-          )
+        this.notify(taskTitle(s))
         break
       case 'base': {
         const id = s.base[q.index].id
@@ -765,13 +824,19 @@ export class Engine {
     }
   }
   setCourse(body: Destination) {
-    if (this.s.mode !== 'space' || locked(this.s, body.index)) return
+    if (this.s.mode !== 'space') return
+    if (locked(this.s, body.index)) return this.notify(lockReason(body.index))
     this.s.waypoint = body.id
     this.auto = true
     this.notify('Anflug · ' + body.name)
   }
   travel(mode: Game['mode'], p: number, returning = false, died = false) {
     if (this.transition) return
+    if (!worlds[p]) return
+    if (locked(this.s, p)) return this.notify(lockReason(p))
+    if (mode === 'land' && blockaded(this.s, p))
+      return this.notify('Landezone blockiert · Besiege den Abfangjäger')
+    if (mode !== 'land' && !completed(this.s, 'air')) return this.notify(taskTitle(this.s))
     const from = this.s.mode
     const s = structuredClone(this.s)
     if (died) {
@@ -850,7 +915,7 @@ export class Engine {
   }
   rescue(died: boolean) {
     const s = this.s
-    this.travel(s.mode === 'station' ? 'station' : 'land', s.p, true, died)
+    this.travel(s.mode === 'station' ? 'station' : 'land', blockaded(s, s.p) ? 0 : s.p, true, died)
   }
   pulse() {
     const s = this.s
@@ -866,6 +931,7 @@ export class Engine {
         s.xp += 100
         s.rep[2] += 5
         this.notify('Lexikon · ' + q.name + ' · +100 XP')
+        this.checkObjective()
         return
       }
     this.notify('Scanner aktiv · Signale markiert')
@@ -913,8 +979,7 @@ export class Engine {
     this.world.room(x, z, id, this.turn, s.base.length - 1)
     this.cancelBuild()
     this.sound.play(75, 210, 0.47, 0.3, true)
-    if (!s.step && !id) this.next()
-    else this.ui.save()
+    if (!this.checkObjective()) this.ui.save()
   }
   startReload() {
     const s = this.s
@@ -997,14 +1062,14 @@ export class Engine {
           enemy.mesh.visible = false
           s.dead.push(enemy.id)
           s.xp += 80
-          s.credits += 150
+          s.credits += 15
           if (!space) add(s.inv, 'Munition', 15)
           if (enemy.kind === 'pirate') {
             s.rep[3] += 4
             s.rep[4] -= 3
           }
-          this.notify(enemy.name + ' · +150 CR · +80 XP')
-          if (enemy.id === 'warden' && s.step === 8) this.next()
+          this.notify(enemy.name + ' · +15 CR · +80 XP')
+          this.checkObjective()
         }
       }
     }
@@ -1101,7 +1166,7 @@ export class Engine {
       const thrust = ships[s.ship][1] * (s.up.includes(0) ? 1.4 : 1) * (1 + s.skill[2] * 0.1)
       if (target) {
         const remaining = pos.distanceTo(target.center) - target.range * 0.82
-        const dir = course(pos, target)
+        const dir = course(pos, target, s)
         s.yaw = Math.atan2(-dir.x, -dir.z)
         s.pitch = Math.asin(dir.y)
         this.cam.rotation.set(s.pitch, s.yaw, 0, 'YXZ')
@@ -1109,7 +1174,14 @@ export class Engine {
           this.auto = false
           this.speed.setScalar(0)
           s.waypoint = ''
-          this.notify(target.name + (target === meridian ? ' · E zum Andocken' : ' · E zum Landen'))
+          this.notify(
+            target.name +
+              (target === meridian
+                ? ' · E zum Andocken'
+                : blockaded(s, target.index)
+                  ? ' · Abfangjäger voraus'
+                  : ' · E zum Landen'),
+          )
         } else {
           this.speed
             .copy(dir)
@@ -1120,7 +1192,7 @@ export class Engine {
         this.speed.lerp(dir.multiplyScalar(thrust * (boost ? 315 : 94)), dt * 3.5)
       }
       pos.addScaledVector(this.speed, dt)
-      constrainFlight(pos)
+      constrainFlight(pos, s)
       s.x = pos.x
       s.y = pos.y
       s.z = pos.z
@@ -1157,6 +1229,12 @@ export class Engine {
         this.vy = 0
       }
     }
+    const cave = land && insideCave(s.p, s.x, s.z)
+    if (cave && s.y > floor + 1.5) {
+      s.y = floor + 1.5
+      this.vy = Math.min(0, this.vy)
+    }
+    if (cave && s.waypoint === cave.id) s.waypoint = ''
     const level = land ? Math.max(floor, waterLevel[s.p] - (s.p === 3 ? 0 : crouch ? 0.84 : 1.21)) : floor
     if (s.y <= level) {
       s.y = level
@@ -1175,7 +1253,8 @@ export class Engine {
       s.z,
     )
     if (land) {
-      const hazard = (s.p === 3 && !s.tech.includes(1)) || (s.p === 4 && !s.tech.includes(2))
+      const gear = environment(s, s.p)
+      const hazard = gear.tech !== undefined && !gear.protectedSuit
       const sealed =
         !!room ||
         s.rover ||
@@ -1183,11 +1262,15 @@ export class Engine {
           (q) =>
             ['ship', 'base', 'shop', 'survey'].includes(q.kind) && q.pos.distanceTo(this.cam.position) < 5,
         )
-      s.oxygen = clamp(s.oxygen + dt * (sealed || s.p === 0 || s.p === 2 ? 17 : -0.66), 0, 100)
+      s.oxygen = clamp(
+        s.oxygen + dt * (sealed || !gear.air ? 17 : completed(s, 'sarun') ? -0.45 : -0.66),
+        0,
+        100,
+      )
       if (!sealed) {
         if (hazard) this.damage(1.19 * dt, true)
         if (!s.oxygen) this.damage(4 * dt, true)
-        if (s.p === 2 && !s.inv.Filter && (storm(s) || swim)) this.damage(1.2 * dt, true)
+        if (s.p === 2 && !s.inv.Filter && ((!cave && storm(s)) || swim)) this.damage(1.2 * dt, true)
         if (s.p === 4 && swim) this.damage(14 * dt, true)
       }
     }
@@ -1213,7 +1296,7 @@ export class Engine {
         this.reload = 0
       }
     }
-    if (s.step === 1 && has(s.inv, repair)) this.next()
+    this.checkObjective()
     this.move(dt)
     this.world.update(this.cam.position, dt)
     if (this.build >= 0) this.preview()
@@ -1321,25 +1404,21 @@ export class Engine {
         String(compass).padStart(3, '0') +
         '° &nbsp; · ┆ ·',
     )
-    let title = storyNow[2]
-    if (s.step === 4 && s.dead.includes('1a')) title = 'Berge das Logbuch der Mine'
-    if (s.step === 5 && s.scans.includes(2)) title = 'Sichere die Gewebeprobe im Biolabor'
-    if (s.step === 7 && s.inv.Thermalkristall) title = 'Aktiviere das Kraftwerk'
-    if (s.step === 1 || (s.step === 2 && !has(s.inv, repair)))
-      title =
-        'Eisen ' +
-        Math.min(4, count(s.inv, 'Eisen')) +
-        '/4 &nbsp; · &nbsp; Kupfer ' +
-        Math.min(2, count(s.inv, 'Kupfer')) +
-        '/2'
-    if (s.step > 2 && s.step < 10 && s.p !== storyNow[1]) title = 'Reise nach ' + worlds[storyNow[1]].name
-    if (space)
-      title = this.auto
-        ? 'Anflug · ' + destinations.find((b) => b.id === s.waypoint)?.name
-        : 'M · Flugziel wählen &nbsp; / &nbsp; G · Meridian'
-    if (station) title = 'M · Stationsplan &nbsp; / &nbsp; E · Interagieren'
-    if (s.mode === 'cabin') title = 'Starte am Cockpit mit E'
-    set('objective', '<small>' + chapters[storyNow[0]] + '</small>' + title)
+    let title = taskTitle(s)
+    if (space && this.auto) title = 'Anflug · ' + destinations.find((b) => b.id === s.waypoint)?.name
+    else if (space && q?.kind === 'planet' && q.index === storyNow.planet && storyNow.id !== 'intercept')
+      title = 'E · Auf ' + q.name + ' landen'
+    else if (space && q?.kind === 'dock' && storyNow.id === 'freight') title = 'E · An Meridian andocken'
+    const cave = s.mode === 'land' && insideCave(s.p, s.x, s.z)
+    const hint = cave ? 'F Licht · Q Erz orten · 2 Multitool · E abbauen' : taskHint(s)
+    set(
+      'objective',
+      '<small>' +
+        chapters[storyNow.chapter] +
+        ' · J Journal</small>' +
+        title +
+        (hint ? '<div class="task-hint">' + hint + '</div>' : ''),
+    )
     const room = this.world.inside(s.x, s.z, s.y)
     const warning =
       Math.max(Math.abs(s.x), Math.abs(s.z)) > landLimit - 10
@@ -1351,6 +1430,9 @@ export class Engine {
             : s.oxygen < 25
               ? 'Sauerstoff niedrig'
               : ''
+    const city = communities[s.p].find(
+      (t) => t.kind === 'city' && (s.x - t.x) ** 2 + (s.z - t.z) ** 2 < t.radius ** 2,
+    )
     set(
       'place',
       station
@@ -1375,7 +1457,8 @@ export class Engine {
                   ' · ' +
                   Math.round(w.temp - 5 + daylight(s) * 7) +
                   ' °C<br>' +
-                  (storm(s) ? w.weather : daylight(s) > 0 ? 'Klar' : 'Nacht') +
+                  (city ? city.name + ' · ' : '') +
+                  (cave ? cave.name : storm(s) ? w.weather : daylight(s) > 0 ? 'Klar' : 'Nacht') +
                   (warning ? ' · <em>' + warning + '</em>' : '')),
     )
     set(
@@ -1420,7 +1503,9 @@ export class Engine {
                         : '<strong>' + s.mags[s.gun] + '</strong> / ' + count(s.inv, ammo(s))),
     )
     const action: Record<string, string> = {
-      ship: s.step < 3 ? 'Fähre reparieren' : 'Einsteigen',
+      ship:
+        storyNow.id === 'repair' ? 'Teile einbauen' : !completed(s, 'air') ? 'Start gesperrt' : 'Einsteigen',
+      contact: 'Sprechen',
       exit: 'Aussteigen',
       pilot: 'Triebwerke starten',
       shop: 'Handeln',
@@ -1428,7 +1513,12 @@ export class Engine {
       ore: 'Abbauen',
       dock: 'Andocken',
       launch: 'Abdocken',
-      planet: q && locked(s, q.index) ? 'Archiv gesperrt' : 'Landen',
+      planet:
+        q && locked(s, q.index)
+          ? 'Route gesperrt'
+          : q && blockaded(s, q.index)
+            ? 'Abfangjäger aktiv'
+            : 'Landen',
       base: 'Benutzen',
       cargo: 'Öffnen',
       wreck: 'Bergen',
@@ -1460,24 +1550,7 @@ export class Engine {
     )
     set('reticle', this.hit > 0 ? '<em>×</em>' : this.aim ? '·' : '+')
     el('damage').style.opacity = String(this.hurt)
-    let target = s.waypoint
-    if (!target && s.step < 10 && !space && !station)
-      target =
-        s.mode === 'cabin'
-          ? 'pilot'
-          : s.p !== storyNow[1] || s.step === 2
-            ? 'ship'
-            : s.step === 8
-              ? 'warden'
-              : s.step >= 3
-                ? 'site'
-                : ''
-    if (!s.waypoint && s.mode === 'land' && s.p === storyNow[1]) {
-      if (s.step === 4 && !s.dead.includes('1a')) target = '1a'
-      if (s.step === 5 && !s.scans.includes(2)) target = 'animal0'
-      if (s.step === 7 && !s.inv.Thermalkristall)
-        target = points.find((q) => q.kind === 'ore' && q.index === 0 && q.mesh.visible)?.id || 'site'
-    }
+    const target = taskTarget(s, points)
     let marks = ''
     const occupied: { x: number; y: number }[] = []
     const mark = (
@@ -1513,7 +1586,8 @@ export class Engine {
     const ordered = points
       .filter(
         (p) =>
-          (p.mesh.visible || (p.id === target && ['city', 'village', 'camp'].includes(p.kind))) &&
+          (p.mesh.visible ||
+            (p.id === target && ['city', 'village', 'camp', 'pirate', 'ore'].includes(p.kind))) &&
           (space || p.id === target || p.pos.distanceToSquared(this.cam.position) < 180 ** 2),
       )
       .sort(
@@ -1525,18 +1599,16 @@ export class Engine {
       const d = this.cam.position.distanceTo(p.pos),
         pin = p.id === target
       if (space && !pin && obscured(this.cam.position, p.pos)) continue
-      const ore =
-        p.kind === 'ore' &&
-        (((s.step === 1 || s.step === 2) &&
-          d < 22 &&
-          ((p.index === 0 && count(s.inv, 'Eisen') < 4) || (p.index === 1 && count(s.inv, 'Kupfer') < 2))) ||
-          d < 7)
+      if (cave && !pin && p.cave !== cave.id && p.id !== cave.id) continue
+      const ore = p.kind === 'ore' && d < 7
       const enemy = this.world.enemies.find((a) => a.id === p.id)
       const important =
         (station
           ? p.kind === 'launch' || d < 6
           : ['ship', 'dock', 'planet', 'pilot', 'exit', 'cargo', 'shop'].includes(p.kind)) ||
         (p.kind === 'vendor' && d < 28) ||
+        (p.kind === 'contact' && d < 14) ||
+        (p.kind === 'cave' && (cave || d < (this.scan > 0 ? 180 : 40))) ||
         (p.kind === 'survey' && !s.logs.includes(p.id) && d < (this.scan > 0 ? 180 : 55)) ||
         (['city', 'village', 'camp'].includes(p.kind) && d > 14 && d < 160)
       if (
@@ -1564,7 +1636,9 @@ export class Engine {
                 0,
               ),
             ),
-          p.name + (enemy ? ' ' + Math.ceil((enemy.hp / enemy.max) * 100) + '%' : ''),
+          (cave && p.id === cave.id ? 'Ausgang' : p.name) +
+            (space && p.kind === 'planet' && locked(s, p.index) ? ' · Gesperrt' : '') +
+            (enemy ? ' ' + Math.ceil((enemy.hp / enemy.max) * 100) + '%' : ''),
           enemy ? '#ff937c' : pin ? '#ffcb70' : '#a6eeff',
           pin,
           d,

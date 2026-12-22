@@ -1,4 +1,5 @@
 import { fresh, type Game } from './state.ts'
+import { access, stepOf, story, type MissionId } from './story.ts'
 import { buildings, weapons, ships } from './data.ts'
 const db = new Promise<IDBDatabase>((resolve, reject) => {
   const req = indexedDB.open('erebus', 1)
@@ -23,7 +24,34 @@ export async function slot(id: number, s?: Game): Promise<Slot | undefined> {
     tx.onabort = () => reject(tx.error)
   })
 }
+// Version 1 stored eleven numeric stages. Keep completed chapters, gear and discoveries.
+export function migrate(s: Game) {
+  if (s.v !== 1) return s
+  const stages: MissionId[] = [
+    'mara',
+    'mara',
+    'mara',
+    'signal',
+    'hunter',
+    'song',
+    'frost',
+    'siege',
+    'warden',
+    'archive',
+    'free',
+  ]
+  if (!Number.isInteger(s.step) || !stages[s.step]) throw Error()
+  s.pact = s.step >= 3 ? 1 : 0
+  s.step = stepOf(stages[s.step])
+  s.v = 2
+  s.waypoint = ''
+  if (s.step < access[s.p] || (s.step <= stepOf('signal') && s.mode !== 'land')) {
+    Object.assign(s, { p: 0, mode: 'land', x: 0, y: 0, z: 18, yaw: 0, pitch: 0, rover: false, oxygen: 100 })
+  }
+  return s
+}
 export function validate(s: Game) {
+  migrate(s)
   const ok = (x: number, max: number) => Number.isInteger(x) && x >= 0 && x < max
   const template = fresh()
   for (const k of Object.keys(template) as (keyof Game)[]) {
@@ -36,12 +64,15 @@ export function validate(s: Game) {
     if (typeof template[k] === 'number' && !Number.isFinite(s[k])) throw Error()
   }
   if (
-    s.v !== 1 ||
+    s.v !== 2 ||
+    !ok(s.pact, 3) ||
     !['land', 'space', 'cabin', 'station'].includes(s.mode) ||
     !ok(s.p, 6) ||
     !ok(s.gun, weapons.length) ||
     !ok(s.ship, ships.length) ||
-    !ok(s.step, 11) ||
+    !ok(s.step, story.length) ||
+    s.step < access[s.p] ||
+    (s.mode !== 'land' && s.step <= stepOf('air')) ||
     !ok(s.ending + 1, 4) ||
     s.base.length > 500 ||
     s.base.some(

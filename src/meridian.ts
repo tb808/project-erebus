@@ -57,7 +57,7 @@ export function stationHull() {
 export const stores = [
   { id: 'supply', name: 'Proviant', color: gold, items: ['Sauerstoff', 'Medikit', 'Biomasse'] },
   { id: 'arsenal', name: 'Arsenal', color: rose, items: ['Munition', 'Zellen'] },
-  { id: 'minerals', name: 'Erzbörse', color: violet, items: ['Eisen', 'Kupfer', 'Silizium'] },
+  { id: 'minerals', name: 'Erzbörse', color: violet, items: ['Eisen', 'Kupfer'] },
   { id: 'yard', name: 'Werft', color: blue, items: [] },
   { id: 'clinic', name: 'Medizin', color: mint, items: ['Medikit', 'Sauerstoff'] },
   { id: 'workshop', name: 'Waffenmods', color: orange, items: [] },

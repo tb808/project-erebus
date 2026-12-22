@@ -1,5 +1,6 @@
 import { worlds, buildings, ships, prices, factions, recipes, research, type Stock } from './data.ts'
-import { story, chapters, endings, jobs } from './story.ts'
+import { story, chapters, endings, jobs, completed, finalStep, stationId } from './story.ts'
+import { destinationName, environment, taskTitle } from './campaign.ts'
 import {
   settings,
   fresh,
@@ -20,8 +21,10 @@ import type { Engine } from './engine.ts'
 import { KitMenu } from './kit-menu.ts'
 import { StarMenu } from './star-menu.ts'
 import { hall, stores } from './meridian.ts'
-import { currentOrbit } from './system.ts'
+import { currentOrbit, locked } from './system.ts'
 import { surfaceMap, mountSurfaceMap } from './surface-map.ts'
+import { expeditions } from './expeditions.ts'
+import { surfaceOres } from './geology.ts'
 export const el = (id: string) => document.getElementById(id)!
 function locationName(s: Game) {
   if (s.mode === 'station') return 'Station Meridian'
@@ -77,6 +80,7 @@ const labels = [
   'Lagerhalle',
   'Werkstatt',
   'Archiv',
+  'Einsatz',
 ]
 export class Interface {
   panel = -1
@@ -230,8 +234,8 @@ export class Interface {
     if (i === 0) {
       html =
         card(
-          chapters[mission[0]],
-          '<p>' + mission[2] + '</p>',
+          chapters[mission.chapter],
+          '<p>' + taskTitle(s) + '</p>',
           b('Weiterspielen', () => this.close(), false, 'primary'),
         ) +
         '<div class="flex">' +
@@ -257,6 +261,7 @@ export class Interface {
             () => {
               pay(inv, c)
               add(inv, name, n)
+              e.checkObjective()
               update()
             },
             !has(inv, c) || (id >= 0 && !online(id)) || !gain(name, n),
@@ -267,10 +272,25 @@ export class Interface {
     if (!keep && (i === 2 || i === 10)) this.kit.selectGun(s.gun)
     if (i === 2) html = this.kit.equipment(e, b, buy, update, !!trade || online(5))
     if (i === 3) {
+      const target = mission.prepare ?? mission.planet
+      const prep = target > 0 && target !== stationId ? environment(s, target) : undefined
+      const parts = story.filter((m) => m.part)
+      const allies = story.slice(0, s.step).filter((m) => m.alliance)
+      const last = story[s.step - 1]
       html = `<div class="journal-layout"><section class="journal-lead">
-        <small>${chapters[mission[0]]}${s.step < 10 ? ' · ' + worlds[mission[1]].name : ''}</small>
-        <h3>${mission[2]}</h3><p>${mission[3]}</p>
-        ${s.step < 10 ? '<small>' + mission[4] + ' CR · 150 XP</small>' : '<p>' + (endings[s.ending]?.[1] ?? '') + '</p>'}
+        <small>${chapters[mission.chapter]}${s.step < finalStep ? ' · ' + destinationName(mission.planet) : ''}</small>
+        <h3>${mission.title}</h3><p>${mission.detail}</p>
+        ${s.step < finalStep ? '<small>' + mission.credits + ' CR · 150 XP</small>' : '<p>' + (endings[s.ending]?.[1] ?? '') + '</p>'}
+        ${last?.gift ? '<b>Erhalten · ' + price(last.gift) + '</b>' : ''}
+        ${
+          prep
+            ? `<div class="briefing"><strong>${worlds[target].name} · ${worlds[target].temp} °C</strong>
+          <p>${prep.hint}</p><b class="${prep.ready ? 'ready' : 'missing'}">${prep.checks.join(' · ')}</b>
+          ${prep.air && !prep.ready ? '<p>Sauerstoff kaufen oder unter I aus 1 Silizium herstellen.</p>' : ''}</div>`
+            : ''
+        }
+        ${!completed(s, 'repair') ? '<div class="briefing"><strong>Reparatur der Fähre</strong><p>' + parts.map((m) => (completed(s, m.id) ? '✓ ' : '○ ') + m.part).join(' · ') + '</p></div>' : ''}
+        ${allies.length ? '<p>Bündnisse · ' + allies.map((m) => m.alliance + (m.id === 'watch' ? (s.pact === 2 ? ' (+40 Hülle)' : ' (+20 Schild)') : m.id === 'sarun' ? ' (weniger O₂-Verbrauch)' : ' (Medizin und Fasern)')).join(' · ') + '</p>' : ''}
         ${b(
           'Hauptziel verfolgen',
           () => {
@@ -285,14 +305,20 @@ export class Interface {
         '<section class="journal-quests"><h3>Nebenmissionen</h3><div class="grid">' +
         jobs
           .map(([title, p, desc, cr, f], j) => {
+            if (locked(s, p)) return ''
             const c: Stock = j === 3 ? { Kryokristall: 2 } : { Thermalkristall: 3 }
             const done = [
               s.logs.includes('0wreck'),
-              s.dead.includes('1a'),
-              s.scans.includes(2),
+              expeditions[1].some(
+                (site) =>
+                  site?.type === 'Frachtwrack' &&
+                  s.logs.includes(site.id) &&
+                  s.dead.includes(site.id + 'guard'),
+              ),
+              net.online(2) && net.online(8) && count(s.warehouse, 'Heilkraut') >= 2,
               trade && s.mode === 'land' && s.p === 0 && has(inv, c),
               has(inv, c),
-              s.dead.includes('5space'),
+              near?.id === 'livHome' && count(s.cargo, 'Energiekern') >= 1,
             ][j]
             return card(
               title,
@@ -308,6 +334,7 @@ export class Interface {
                       'Belohnung einlösen',
                       () => {
                         if (j === 3 || j === 4) pay(inv, c)
+                        if (j === 5) add(s.cargo, 'Energiekern', -1)
                         s.jobs[j] = 2
                         s.credits += cr
                         s.rep[f] += 12
@@ -326,7 +353,12 @@ export class Interface {
             '</summary>' +
             story
               .slice(0, s.step)
-              .map((a) => row(a[2], '<b>✓</b>'))
+              .map((a) =>
+                row(
+                  '<details><summary>' + a.title + '</summary><p>' + a.detail + '</p></details>',
+                  '<b>✓</b>',
+                ),
+              )
               .join('') +
             '</details>'
           : '') +
@@ -466,6 +498,7 @@ export class Interface {
                     () => {
                       pay(inv, c)
                       s.tech.push(j)
+                      e.checkObjective()
                       if (j === 6) {
                         unlock(s, 6)
                         e.refreshGun()
@@ -583,7 +616,7 @@ export class Interface {
           })
       }
       if (!store || store.id === 'arsenal') html += this.kit.tradeWeapons(e, b, buy, update, discount)
-      const ores = store ? worlds.flatMap((planet) => planet.ore) : w.ore
+      const ores = store ? surfaceOres.flat() : surfaceOres[s.p]
       const goods =
         !store || store.id === 'exchange'
           ? [...Object.keys(prices), ...ores, ...Object.keys(inv)]
@@ -592,22 +625,26 @@ export class Interface {
             : store.items
       for (const k of new Set(goods)) {
         let n = k === 'Munition' || k === 'Zellen' ? 30 : 1,
-          cr = (prices[k] || 110) * n
+          cr = (prices[k] || 110) * n,
+          sale = Math.floor(cr * 0.18)
         html += row(
           k + ' × ' + n + ' <small>Im Besitz ' + count(inv, k) + '</small>',
           (prices[k] || ores.includes(k)
             ? buy(
                 Math.ceil(cr * (1 - discount)),
-                () => add(inv, k, n),
+                () => {
+                  add(inv, k, n)
+                  e.checkObjective()
+                },
                 'Kauf ' + Math.ceil(cr * (1 - discount)),
                 !gain(k, n),
               )
             : '') +
             b(
-              'Verkauf ' + Math.floor(cr * 0.55),
+              'Verkauf ' + sale,
               () => {
                 add(inv, k, -n)
-                s.credits += Math.floor(cr * 0.55)
+                s.credits += sale
                 update()
               },
               count(inv, k) < n,
@@ -750,7 +787,25 @@ export class Interface {
         '<p>' + endings[s.ending][1] + '</p>',
         b('Weiter erkunden', () => this.close()),
       )
-    const inGame = e.playing && ![15, 16, 22].includes(i)
+    if (i === 23 && near) {
+      const answer = (text: string, choice = 0) => b(text, () => e.resolveDialogue(choice), false, 'primary')
+      const radar = mission.id === 'radar'
+      const options = radar
+        ? answer('42 MHz', 1) + answer('86 MHz', 2) + answer('128 MHz', 3)
+        : mission.id === 'watch'
+          ? answer('Anzug · +20 Schild', 1) + answer('Schiff · +40 Hülle', 2)
+          : answer(mission.action ?? 'Bestätigen')
+      html = card(
+        near.name,
+        '<p>' +
+          (radar ? mission.detail : mission.speech) +
+          '</p>' +
+          (mission.cost ? '<small>Abgeben · ' + price(mission.cost) + '</small>' : '') +
+          (mission.part ? '<p>Schiffsteil · ' + mission.part + '</p>' : ''),
+        '<div class="flex">' + options + '</div>',
+      )
+    }
+    const inGame = e.playing && ![15, 16, 22, 23].includes(i)
     if (inGame) {
       const active = ({ 19: 8, 20: 6, 11: 6, 21: 1 } as Record<number, number>)[i] ?? i
       const key: Record<number, string> = { 1: 'I', 3: 'J', [s.mode === 'space' ? 5 : 4]: 'M', 0: 'Esc' }

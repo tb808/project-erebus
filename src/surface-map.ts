@@ -1,11 +1,16 @@
 import { expeditions, landLimit, mapPercent } from './expeditions.ts'
 import { houseWidth } from './settlements.ts'
+import { guards } from './story.ts'
+import { taskTarget } from './campaign.ts'
+import { caves } from './geology.ts'
 import { height, waterLevel } from './terrain.ts'
 import type { Interface } from './ui.ts'
 import type { Point, World } from './world.ts'
 import type { Rect } from './interiors.ts'
 
 const shapes = {
+  cave: 'M2 20 7 8 13 3 20 10 22 20H2ZM8 20V15L12 11 16 15V20',
+  contact: 'M8 7a4 4 0 1 0 8 0 4 4 0 1 0-8 0M4 21v-3a8 5 0 0 1 16 0v3Z',
   ship: 'M12 2c-3 3-5 7-5 12l-2 4 5-1 2 4 2-4 5 1-2-4c0-5-2-9-5-12Z M10 11h4',
   site: 'M12 2v20m-10-10h20M5 7v10m14-10v10M7 5h10M7 19h10',
   shop: 'M3 9l2-5h14l2 5v3H3V9Zm2 3v8h14v-8m-8 8v-5h4v5M3 9h18',
@@ -29,6 +34,8 @@ const icon = (kind: MapIcon) =>
   `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${shapes[kind]}"/></svg>`
 
 const localIcons: Readonly<Record<string, MapIcon>> = {
+  cave: 'cave',
+  contact: 'contact',
   ship: 'ship',
   site: 'site',
   shop: 'shop',
@@ -57,15 +64,40 @@ export function surfaceMap(ui: Interface) {
     ui.close()
   }
   const distance = (q: Point) => Math.round(Math.hypot(s.x - q.pos.x, s.z - q.pos.z))
+  const focus = taskTarget(s, world.points)
   const targets = world.points
-    .filter((q) => q.kind === 'survey' || localIcons[q.kind])
+    .filter((q) => q.kind === 'survey' || (localIcons[q.kind] && (q.kind !== 'contact' || q.mesh.visible)))
     .map((q) => {
       const symbol = q.kind === 'survey' ? surveyIcons[expeditions[s.p][q.index]!.type] : localIcons[q.kind]
-      const done = q.kind === 'survey' && s.logs.includes(q.id)
-      const selected = q.id === s.waypoint
+      const done =
+        q.kind === 'camp'
+          ? guards(q.id).every((id) => s.dead.includes(id))
+          : q.kind === 'survey' && s.logs.includes(q.id)
+      const selected = q.id === focus || (q.kind === 'camp' && focus.startsWith(q.id + 'guard'))
       const css = symbol + (done ? ' surveyed' : '') + (selected ? ' selected' : '')
-      const title = q.name + ' · ' + distance(q) + ' m' + (done ? ' · Erkundet' : '')
-      return { q, css, title, symbol, done }
+      const subtitle =
+        q.kind === 'cave'
+          ? caves[s.p][q.index].minerals
+              .map((name) => {
+                const wait = Math.min(
+                  ...world.points
+                    .filter((a) => a.cave === q.id && a.name === name)
+                    .map((a) => (s.taken[a.id] ?? 0) - s.clock),
+                )
+                return wait > 0 ? name + ' in ' + Math.ceil(wait) + ' s' : name
+              })
+              .join(', ')
+          : q.population
+            ? q.culture?.people + ' · ' + q.population + ' Einwohner'
+            : ''
+      const title =
+        q.name +
+        ' · ' +
+        distance(q) +
+        ' m' +
+        (done ? (q.kind === 'camp' ? ' · Befreit' : ' · Erkundet') : '') +
+        (subtitle ? ' · ' + subtitle : '')
+      return { q, css, title, symbol, done, subtitle }
     })
   const sites = targets.filter(({ q }) => q.kind === 'survey')
   const completed = sites.filter(({ done }) => done).length
@@ -77,13 +109,16 @@ export function surfaceMap(ui: Interface) {
     </div>`,
     )
     .join('')
-  const entry = ({ q, css, title, symbol, done }: (typeof targets)[number]) => {
+  const entry = ({ q, css, title, symbol, done, subtitle }: (typeof targets)[number]) => {
     const detail = ['city', 'village', 'camp'].includes(q.kind)
       ? `<button class="surface-detail" data-x="${q.pos.x}" data-z="${q.pos.z}" title="Grundriss ansehen" aria-label="Grundriss ansehen · ${q.name}">${icon('search')}</button>`
       : ''
+    const label = subtitle
+      ? '<div>' + q.name + '<div class="destination-info">' + subtitle + '</div></div>'
+      : q.name
     return `<div class="surface-destination">
       ${button(
-        `<span>${icon(symbol)}</span>${q.name}<small>${done ? '✓ · ' : ''}${distance(q)} m</small>`,
+        `<span>${icon(symbol)}</span>${label}<small>${done ? '✓ · ' : ''}${distance(q)} m</small>`,
         navigate(q.id),
         false,
         'surface-entry ' + css,
@@ -114,8 +149,21 @@ export function surfaceMap(ui: Interface) {
     <div class="surface-nav">
       <div class="flex">${button('Hauptmission', navigate(''))}${button('Sternenkarte', () => ui.open(5))}</div>
       <div class="destinations">
+        <small>Höhlen · Licht mit F</small>
         ${targets
-          .filter(({ q }) => q.kind !== 'survey')
+          .filter(({ q }) => q.kind === 'cave')
+          .sort((a, b) => distance(a.q) - distance(b.q))
+          .map(entry)
+          .join('')}
+        <small>Städte</small>
+        ${targets
+          .filter(({ q }) => q.kind === 'city')
+          .sort((a, b) => distance(a.q) - distance(b.q))
+          .map(entry)
+          .join('')}
+        <small>Orte und Kontakte</small>
+        ${targets
+          .filter(({ q }) => !['survey', 'cave', 'city'].includes(q.kind))
           .map(entry)
           .join('')}
         <small>Erkundungsorte · E am Leuchtsignal</small>

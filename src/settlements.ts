@@ -1,6 +1,7 @@
 import * as T from 'three'
 import { Parts, black, dark, gray, orange, red, nameplate } from './models.ts'
 import { worlds } from './data.ts'
+import { newCities, cityRoof, monument, type Culture } from './cities.ts'
 import { rng } from './expeditions.ts'
 import { furnishings, storey, threshold, trades, type House, type Rect } from './interiors.ts'
 
@@ -69,22 +70,6 @@ const names = [
   ['Schlackentor', 'Esse', 'Rotgrat', 'Tiegel'],
   ['Nexus', 'Echo', 'Prisma', 'Relais Null'],
 ]
-export const communities = layouts.map((layout, p) =>
-  layout.map(([x, z], i) => {
-    const kind = i === 0 ? 'city' : i < 4 ? 'village' : 'camp'
-    const name =
-      i === 0
-        ? 'Stadt ' + names[p][i]
-        : i < 4
-          ? 'Dorf ' + names[p][i]
-          : 'Banditenlager ' + ['Kralle', 'Viper', 'Skorpion'][i - 4]
-    return { id: p + 'town' + i, x, z, kind, name, radius: i === 0 ? 51 : i < 4 ? 29 : 23 }
-  }),
-)
-export type Community = (typeof communities)[number][number]
-export function inTown(x: number, z: number, p: number, margin = 0) {
-  return communities[p].some((t) => (x - t.x) ** 2 + (z - t.z) ** 2 < (t.radius + margin) ** 2)
-}
 export const cultures = [
   {
     people: 'Talwacht',
@@ -129,6 +114,46 @@ export const cultures = [
     hint: 'Folge den Kanälen. Die Lichter unserer Häuser erkennst du am türkisfarbenen Schimmer.',
   },
 ]
+export type Community = {
+  id: string
+  x: number
+  z: number
+  name: string
+  kind: 'city' | 'village' | 'camp'
+  radius: number
+  culture: Culture
+  city?: (typeof newCities)[number][number]
+}
+// Keep the original indices for mission contacts, defeated guards and map markers.
+export const communities = layouts.map((layout, p) => {
+  const towns = layout.map<Community>(([x, z], i) => ({
+    id: p + 'town' + i,
+    x,
+    z,
+    culture: cultures[p],
+    kind: i === 0 ? 'city' : i < 4 ? 'village' : 'camp',
+    name:
+      i < 4
+        ? (i === 0 ? 'Stadt ' : 'Dorf ') + names[p][i]
+        : 'Banditenlager ' + ['Kralle', 'Viper', 'Skorpion'][i - 4],
+    radius: i === 0 ? 51 : i < 4 ? 29 : 23,
+  }))
+  for (const city of newCities[p])
+    towns.push({
+      id: p + 'town' + towns.length,
+      x: city.x,
+      z: city.z,
+      name: 'Stadt ' + city.name,
+      kind: 'city',
+      radius: 49,
+      culture: city,
+      city,
+    })
+  return towns
+})
+export function inTown(x: number, z: number, p: number, margin = 0) {
+  return communities[p].some((t) => (x - t.x) ** 2 + (z - t.z) ** 2 < (t.radius + margin) ** 2)
+}
 type Footprint = (x: number, z: number, w: number, d: number, h: number, base: number) => void
 export const houseWidth = 7.35
 export function* district(t: Community, p: number, register: Footprint) {
@@ -148,7 +173,7 @@ export function* district(t: Community, p: number, register: Footprint) {
         { x: 0, z: 0, w: roadLength, d: 5 },
       ]
   const tents: Rect[] = []
-  const { wall, roof, trim } = cultures[p],
+  const { wall, roof, trim } = t.culture,
     light = camp ? red : trim
   const random = rng(71 + t.x * 1031 + t.z)
   const group = new T.Group()
@@ -205,7 +230,13 @@ export function* district(t: Community, p: number, register: Footprint) {
       m.glow(light, x, 2.57, z + s * 3.58, 2, 0.05, 0.04)
     }
     const y = h + 0.5
-    if (p === 0 || p === 3) {
+    if (t.city) {
+      cityRoof(m, t.city, x, y, z)
+      for (const s of [-1, 1]) {
+        b(roof, x + s * 3.55, h / 2, z + 3.56, 0.37, h, 0.38)
+        m.glow(trim, x + s * 3.55, h / 2, z + 3.76, 0.09, h, 0.04)
+      }
+    } else if (p === 0 || p === 3) {
       const steep = p === 3
       for (const s of [-1, 1])
         b(
@@ -279,24 +310,56 @@ export function* district(t: Community, p: number, register: Footprint) {
     block(0, 0, 1.8, 1.8, 1)
   } else {
     for (const s of [-1, 1]) {
-      const row = p === 1 || p === 2 ? [-13, 0, 13] : [-12, 0, 12]
-      for (const z of row) {
-        const offset = (p === 2 || p === 3) && z ? -2 : random() * 1.2
-        yield* house((16 + offset) * s, z, city ? 1 + Math.floor(random() * (p === 1 ? 2 : 5)) : 1)
-      }
-      if (city) {
-        for (const z of [-24, -12, 0, 12, 24])
-          yield* house((29 + random() * 4) * s, z, 3 + Math.floor(random() * (p === 5 ? 10 : 6)))
-        for (const sign of [-1, 1]) {
-          yield* house((14 + random() * 3) * s, 26 * sign, 2 + Math.floor(random() * 3))
-          yield* house((8 + random() * 7) * s, 39 * sign, 4 + Math.floor(random() * 5))
-        }
-        if (s === 1 && (p === 4 || p === 5))
-          for (const z of [-26, 26]) {
-            b(dark, 0, 6.1, z, 28, 1.2, 2.3)
-            m.glow(light, 0, 5.9, z + 1.16, 28, 0.12, 0.05)
-            m.glow(light, 0, 5.9, z - 1.16, 28, 0.12, 0.05)
+      if (t.city?.layout === 'court') {
+        // A low crescent on either side of a broad courtyard.
+        yield* house(s * 29, 0, 3)
+        for (const d of [-1, 1]) {
+          yield* house(s * 26, d * 11, 2)
+          yield* house(s * 19, d * 21, 1)
+          yield* house(s * 8, d * 27, 2)
+          roads.push({ x: 11 * s, z: d * 15, w: 22, d: 3 })
+          const postX = s * 14,
+            postZ = d * 17.35
+          m.tube(dark, postX, 3.5, postZ, 0.21, 7)
+          block(postX, postZ, 0.42, 0.42, 7)
+          b(dark, postX, 6.9, postZ, 0.38, 0.3, 4.2)
+          m.tube(light, postX, 7.26, postZ, 0.27, 0.65, 0, 0, 0.15, 8, true)
+          for (let j = 0; j < 3; j++) {
+            const z = d * (16 + j * 1.35)
+            b(j === 1 ? wall : roof, s * 7.9, 5.7, z, 16.3, 0.16, 1.32, 0, 0, s * 0.22)
+            m.beam(light, [0, 3.84, z], [s * 15.85, 7.38, z], 0.045, true)
           }
+        }
+      } else if (t.city) {
+        // Two parallel side streets, with taller buildings at both ends.
+        roads.push({ x: s * 22, z: 0, w: 4, d: 52 })
+        for (const z of [-21, -7, 7, 21]) yield* house(s * 15, z, Math.abs(z) === 7 ? 2 : 4)
+        for (const z of [-13, 0, 13]) yield* house(s * 29, z, 3 + Math.floor(random() * 3))
+        for (const d of [-1, 1]) {
+          yield* house(s * 11, d * 34, 5)
+          b(roof, s * 8, 8.2, d * 21, 16.6, 0.65, 2, 0, 0, s * -0.21)
+          m.beam(trim, [0, 9.9, d * 21 + 1.05], [16 * s, 6.5, d * 21 + 1.05], 0.1, true)
+        }
+      } else {
+        const row = p === 1 || p === 2 ? [-13, 0, 13] : [-12, 0, 12]
+        for (const z of row) {
+          const offset = (p === 2 || p === 3) && z ? -2 : random() * 1.2
+          yield* house((16 + offset) * s, z, city ? 1 + Math.floor(random() * (p === 1 ? 2 : 5)) : 1)
+        }
+        if (city) {
+          for (const z of [-24, -12, 0, 12, 24])
+            yield* house((29 + random() * 4) * s, z, 3 + Math.floor(random() * (p === 5 ? 10 : 6)))
+          for (const sign of [-1, 1]) {
+            yield* house((14 + random() * 3) * s, 26 * sign, 2 + Math.floor(random() * 3))
+            yield* house((8 + random() * 7) * s, 39 * sign, 4 + Math.floor(random() * 5))
+          }
+          if (s === 1 && (p === 4 || p === 5))
+            for (const z of [-26, 26]) {
+              b(dark, 0, 6.1, z, 28, 1.2, 2.3)
+              m.glow(light, 0, 5.9, z + 1.16, 28, 0.12, 0.05)
+              m.glow(light, 0, 5.9, z - 1.16, 28, 0.12, 0.05)
+            }
+        }
       }
       // Textile market awnings, counters and crates.
       const x = s * 10
@@ -310,7 +373,9 @@ export function* district(t: Community, p: number, register: Footprint) {
     if (!city) yield* house(0, -20, 1)
     m.tube(dark, 0, 0.17, 0, 3, 0.38, 0, 0, 2.8, 12)
     m.tube(roof, 0, 1, 0, 1.5, 1.5, 0, 0, 0.8, 8)
-    if (p === 0 || p === 2) {
+    if (t.city) {
+      monument(m, t.city)
+    } else if (p === 0 || p === 2) {
       m.tube(0x554033, 0, 3.9, 0, 0.55, 5, 0, 0, 0.32)
       for (let i = 0; i < 9; i++) {
         const x = 2.1 * Math.sin(i * 2.4),

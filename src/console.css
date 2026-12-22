@@ -142,6 +142,8 @@
 .surface-grid :is(.relay, .station, .solar) { --marker: #a3defa; }
 .surface-grid :is(.cargo, .gate, .drill, .site) { --marker: #f4c88f; }
 .surface-grid .crystal { --marker: #e4b0ff; }
+.surface-grid .cave { --marker: #82ffec; }
+.surface-entry .destination-info { color: var(--marker); font-size: 12px; font-weight: 400; }
 .surface-pin .map-marker {
   position: relative;
   display: grid;
@@ -916,6 +918,16 @@
 .skill-pips .filled {
   background: var(--console-accent);
 }
+.briefing {
+  padding: 10px 14px;
+  border-left: 2px solid #ffbf62;
+  background: #0c1921ce;
+  font-size: 13px;
+  line-height: 1.5;
+}
+.briefing .ready { color: #8dedcc; }
+.briefing .missing { color: #ffbd86; }
+.briefing p { margin: 3px 0; }
 .journal-layout {
   display: grid;
   gap: 18px;

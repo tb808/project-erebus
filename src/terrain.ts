@@ -1,5 +1,6 @@
 import * as T from 'three'
 import { worlds } from './data.ts'
+import { clearApproach, depthAt, floorAt, nearCave } from './geology.ts'
 import { Parts } from './models.ts'
 import { communities, inTown } from './settlements.ts'
 import { expeditions, landLimit, nearbySite, rng } from './expeditions.ts'
@@ -126,6 +127,12 @@ export function height(x: number, z: number, p: number) {
       const blend = 36 + 16 * (noise(x * 0.037, z * 0.037) - 0.5)
       return mix(t.y, y, smooth(Math.sqrt(d2), t.radius, t.radius + blend))
     }
+  }
+  const cave = nearCave(p, x, z, 16)
+  if (cave) {
+    const d = depthAt(cave, z)
+    const edge = Math.max(Math.abs(x - cave.x) - 16, -d, d - cave.length - 6)
+    return mix(floorAt(cave, d), y, smooth(edge, 0, 16))
   }
   return y
 }
@@ -368,6 +375,8 @@ export function* terrain(
           const trail = Math.abs(x - Math.sin(z * 0.09) * 3)
           c.lerp(path, clamp((3.6 - trail) / 2, 0, 0.96))
         }
+        const cave = nearCave(p, x, z)
+        if (cave) c.lerp(stone, 0.6).multiplyScalar(1 - 0.72 * smooth(depthAt(cave, z), 0, 9))
         c.multiplyScalar(0.72 + grain * 0.22 + 0.5 * noise(x * 0.25, z * 0.25)).toArray(colors, i * 3)
       }
       g.setAttribute('color', new T.BufferAttribute(colors, 3))
@@ -422,7 +431,7 @@ export function* terrain(
       if (i && i % 256 === 0) yield
       obj.rotation.set(0, rand() * 6.28, 0)
       const k = fn(i)
-      if (k === undefined) continue
+      if (k === undefined || clearApproach(p, obj.position.x, obj.position.z)) continue
       obj.updateMatrix()
       mesh.setMatrixAt(j, obj.matrix)
       mesh.setColorAt(j++, shade.setRGB(k, k, k))

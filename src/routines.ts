@@ -1,5 +1,6 @@
 import { dayLength } from './state.ts'
 import { trades, type House, type Rect } from './interiors.ts'
+import type { Community } from './settlements.ts'
 
 type Spot = { x: number; z: number }
 type Step = Spot & { distance: number }
@@ -71,14 +72,15 @@ function along(route: Route, amount: number) {
     part = (d - a.distance) / (b.distance - a.distance || 1)
   return { x: a.x + (b.x - a.x) * part, z: a.z + (b.z - a.z) * part, angle: Math.atan2(b.x - a.x, b.z - a.z) }
 }
-export function* plans(p: number, houses: House[], obstacles: Rect[], radius: number) {
-  const walk = streets(radius, obstacles),
+export function* plans(p: number, houses: House[], obstacles: Rect[], town: Community) {
+  const walk = streets(town.radius, obstacles),
     seconds = dayLength(p) / 24
+  const specialty = town.city?.specialty
   for (const [i, home] of houses.entries()) {
     const workplace = houses[(i + 1) % houses.length]
     const job = workplace.trade,
       vendor = i === houses.length - 1
-    const profession = trades[job]
+    const profession = specialty?.job === job ? specialty : trades[job]
     const warehouse = job === 6 && !vendor
     const title = warehouse ? 'Lagerist' : profession.title
     const task = warehouse ? 'Lieferungen prüfen' : profession.task

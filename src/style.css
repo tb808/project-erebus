@@ -490,7 +490,13 @@ kbd {
   border: 1px solid #a6cbdfab;
   border-radius: 3px;
 }
-#menu.overlay:not([hidden]) + #notice {
+.task-hint {
+  color: #b4e8ff;
+  font-size: 13px;
+  line-height: 1.4;
+  margin-top: 5px;
+}
+#menu.overlay:not([hidden]) ~ #notice {
   top: 1vh;
   padding: 6px 15px;
   font-size: 14px;

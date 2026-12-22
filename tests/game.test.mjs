@@ -1,13 +1,30 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { fresh, grid, pay, add, tickBase, advance, mag, unlock, limit, settings } from '../src/state.ts'
-import { buildings, worlds, ships, weapons } from '../src/data.ts'
+import {
+  fresh,
+  grid,
+  pay,
+  add,
+  tickBase,
+  advance,
+  mag,
+  unlock,
+  limit,
+  settings,
+  maxHull,
+  maxShield,
+} from '../src/state.ts'
+import { buildings, worlds, ships, weapons, prices } from '../src/data.ts'
+import { caves, centerAt, insideCave, caveOnly, surfaceOres, regrowth, oreYield } from '../src/geology.ts'
+import { stores } from '../src/meridian.ts'
 import { outdoor, pod } from '../src/buildings.ts'
 import { shuttle, weaponModel } from '../src/models.ts'
 import { KitMenu } from '../src/kit-menu.ts'
 import { World, dispose } from '../src/world.ts'
 import { validate } from '../src/save.ts'
 import { Engine } from '../src/engine.ts'
+import { finalStep, guards, story, stepOf } from '../src/story.ts'
+import { environment, taskTarget } from '../src/campaign.ts'
 import { Box3, PerspectiveCamera, Vector3 } from 'three'
 
 test('Alle Waffen zeigen Visier, Magazin und Griff einzeln und kombiniert', () => {
@@ -103,6 +120,7 @@ test('Module und Schiffe haben gültige Geometrie und freie Eingänge', () => {
 })
 import { expeditions, landLimit, mapPercent } from '../src/expeditions.ts'
 import { communities, cultures } from '../src/settlements.ts'
+import { residentName } from '../src/cities.ts'
 import { height, waterLevel } from '../src/terrain.ts'
 import { dayLength, localHour, localTime } from '../src/state.ts'
 import { storey, threshold, liftX, liftZ, furnishings } from '../src/interiors.ts'
@@ -114,7 +132,7 @@ function checkHouseholds(world, e) {
     s.clock = (dayLength(s.p) * ((hour + 24 - initial) % 24)) / 24
     world.updateResidents()
   }
-  assert.equal(world.houses.length, 45)
+  assert.equal(world.houses.length, 24 + 14 + 18 + 3 * 7)
   assert.equal(world.residents.length, world.houses.length)
   for (const house of world.houses) {
     const { x, y, z, facing, floors } = house
@@ -169,8 +187,31 @@ function checkHouseholds(world, e) {
   return atHour
 }
 
-test('Jede Welt hat eigenes Relief, Tiefen und Hochflächen bis zum Kartenrand', () => {
+test('Drei eigene Stadtgemeinschaften pro Planet mit Platz für die bisherigen Siedlungen', () => {
   assert.equal(new Set(cultures.map((c) => c.people)).size, worlds.length)
+  const cities = communities.flat().filter((t) => t.kind === 'city')
+  assert.equal(new Set(cities.map((t) => t.name)).size, 18)
+  assert.equal(new Set(cities.map((t) => t.culture.people)).size, 18)
+  const names = new Set()
+  for (const [p, list] of communities.entries()) {
+    for (const town of list.filter((t) => t.kind === 'city')) {
+      const count = town.city ? (town.city.layout === 'court' ? 14 : 18) : 24
+      for (let i = 0; i < count; i++) {
+        const name = residentName(p, town, i, '').split(' · ')[0]
+        assert.ok(name && name !== 'undefined' && !names.has(name), town.name + ' · ' + name)
+        names.add(name)
+      }
+    }
+    for (const city of list.filter((t) => t.city)) {
+      for (const other of list) {
+        if (city !== other)
+          assert.ok(Math.hypot(city.x - other.x, city.z - other.z) > city.radius + other.radius + 44)
+      }
+    }
+  }
+})
+
+test('Jede Welt hat eigenes Relief, Tiefen und Hochflächen bis zum Kartenrand', () => {
   for (const [p, w] of worlds.entries()) {
     const outer = []
     for (let x = -640; x <= 640; x += 10)
@@ -186,7 +227,7 @@ test('Jede Welt hat eigenes Relief, Tiefen und Hochflächen bis zum Kartenrand',
 
 test('Treffer, Sichtlinie, Munitionsverbrauch und Bossbelohnung', () => {
   const s = fresh()
-  s.step = 8
+  s.step = stepOf('warden')
   s.p = 5
   const world = new World(s, { ...settings, density: 0 })
   const boss = world.enemies.find((q) => q.id === 'warden')
@@ -218,7 +259,7 @@ test('Treffer, Sichtlinie, Munitionsverbrauch und Bossbelohnung', () => {
   boss.hp = 1
   e.cool = 0
   e.shoot()
-  assert.equal(s.step, 9)
+  assert.equal(s.step, stepOf('archive'))
   assert.ok(s.dead.includes('warden'))
   assert.equal(boss.mesh.visible, false)
   dispose(world.scene)
@@ -249,7 +290,26 @@ test('Strompriorität, Nacht, Batterie und Produktion', () => {
   s.base[4].on = true
   s.clock = 360
   tickBase(s, 1)
-  assert.equal(s.warehouse.Eisen, 2)
+  assert.equal(s.warehouse.Eisen, 1)
+  for (let i = 1; i <= 6; i++) {
+    s.clock = 360 + i * 30
+    tickBase(s, 1)
+  }
+  assert.equal(s.warehouse.Silizium, undefined)
+})
+test('Knappe Belohnungen und keine Höhlenmineralien im Handel oder in Expeditionsfunden', () => {
+  assert.equal(fresh().credits, 40)
+  assert.equal(
+    story.reduce((sum, m) => sum + m.credits, 0),
+    2916,
+  )
+  assert.equal(oreYield(false, 0), 1)
+  assert.equal(oreYield(true, 0), 2)
+  assert.ok(!Object.keys(prices).some(caveOnly))
+  assert.ok(!stores.flatMap((store) => store.items).some(caveOnly))
+  assert.ok(!surfaceOres.flat().some(caveOnly))
+  for (const site of expeditions.flat()) if (site) assert.ok(!caveOnly(site.resource))
+  for (const m of story) assert.ok(!Object.keys(m.gift ?? {}).some(caveOnly))
 })
 test('Ausrüstung, Modifikationen und Fortschritt bleiben beim Speichern erhalten', () => {
   const s = fresh()
@@ -258,7 +318,7 @@ test('Ausrüstung, Modifikationen und Fortschritt bleiben beim Speichern erhalte
   s.tech.push(0)
   assert.equal(mag(s), 45)
   assert.equal(limit(s), 85)
-  for (let i = 0; i < 10; i++) advance(s)
+  for (let i = 0; i < finalStep; i++) advance(s)
   assert.equal(advance(s), 0)
   s.ending = 0
   s.base.push(moduleAt(3))
@@ -270,7 +330,12 @@ test('Landegebiete, begehbare Module, Ressourcen und Ziele', () => {
   for (const [p, w] of worlds.entries()) {
     const s = fresh()
     s.p = p
+    s.step = finalStep
     const world = new World(s, { ...settings, density: 0 })
+    for (const q of world.points.filter((q) => q.kind === 'contact')) {
+      assert.ok(!world.solid(q.pos.x, q.pos.z, q.pos.y), q.id)
+      assert.ok(q.pos.y > waterLevel[p], q.name)
+    }
     assert.equal(world.points.find((q) => q.id === 'site').name, w.site)
     assert.ok(!world.solid(0, -69, world.ground(0, -69)))
     assert.ok(world.points.some((q) => q.name === w.ore[0]))
@@ -291,8 +356,13 @@ test('Landegebiete, begehbare Module, Ressourcen und Ziele', () => {
     const atHour = checkHouseholds(world, e)
     assert.deepEqual(
       communities[p].map((c) => c.kind),
-      ['city', 'village', 'village', 'village', 'camp', 'camp', 'camp'],
+      ['city', 'village', 'village', 'village', 'camp', 'camp', 'camp', 'city', 'city'],
     )
+    assert.equal(world.transit.length, 6)
+    const citizens = world.residents.filter(({ x, z }) =>
+      communities[p].some((t) => t.kind === 'city' && t.x === x && t.z === z),
+    )
+    assert.equal(new Set(citizens.map(({ q }) => q.name.split(' · ')[0])).size, 56)
     for (const town of communities[p]) {
       const { x, z, id, kind } = town
       const y = world.ground(x, z)
@@ -307,6 +377,14 @@ test('Landegebiete, begehbare Module, Ressourcen und Ziele', () => {
         atHour(8.5)
         const residents = world.points.filter((q) => q.kind === 'resident' && q.id.startsWith(id))
         assert.ok(residents.length >= 6)
+        if (kind === 'city') {
+          const city = world.districts.find((q) => q.id === id)
+          const locals = citizens.filter(({ q }) => q.id.startsWith(id))
+          assert.equal(city.population, locals.length)
+          assert.ok(locals.every(({ q }) => q.name.includes(city.culture.people)))
+          if (town.city) assert.ok(locals.some(({ plan }) => plan.task === town.city.specialty.task))
+          for (let dz = 32; dz <= 45; dz++) assert.ok(!world.solid(x, z + dz, y), town.name)
+        }
         world.update(new Vector3(x, y + 1.7, z), 0.1)
         const person = residents[0],
           before = person.pos.clone()
@@ -320,7 +398,8 @@ test('Landegebiete, begehbare Module, Ressourcen und Ziele', () => {
           message = txt
         }
         e.interact()
-        assert.ok(message.includes(cultures[p].people))
+        assert.ok(message.includes(town.culture.people))
+        assert.ok(message.includes(town.culture.hint))
         const vendor = world.points.find((q) => q.id === id + 'market')
         Object.assign(s, { x: vendor.pos.x, z: vendor.pos.z })
         assert.ok(e.canTrade())
@@ -347,7 +426,8 @@ test('Landegebiete, begehbare Module, Ressourcen und Ziele', () => {
       assert.ok(Math.hypot(x, z) > 190)
       assert.equal(world.ground(x, z + 2), y)
       assert.ok(!world.solid(x, z + 2, y), q.name)
-      assert.ok(world.points.some((a) => a.kind === 'ore' && a.pos.distanceTo(q.pos) < 20))
+      const localOre = world.points.filter((a) => a.kind === 'ore' && a.pos.distanceTo(q.pos) < 20)
+      assert.equal(localOre.length, ['Kristallhain', 'Bohrfeld'].includes(q.name) ? 1 : 0)
       Object.assign(s, { x, y, z: z + 2, waypoint: q.id, oxygen: 10 })
       assert.equal(e.near()?.id, q.id)
       e.interact()
@@ -378,6 +458,88 @@ test('Landegebiete, begehbare Module, Ressourcen und Ziele', () => {
     dispose(world.scene)
   }
 })
+test('Alle zwölf Höhlen sind begehbar, abgeschirmt und enthalten exklusive Rohstoffe', () => {
+  for (const [p, sites] of caves.entries()) {
+    const s = Object.assign(fresh(), { p, step: finalStep })
+    const world = new World(s, settings)
+    const e = Object.assign(Object.create(Engine.prototype), {
+      s,
+      world,
+      tool: true,
+      sound: { play() {} },
+      notify() {},
+      ui: { save() {} },
+    })
+    const ore = world.points.filter((q) => q.kind === 'ore')
+    const surface = ore.filter((q) => !q.cave)
+    assert.ok(surface.length < 120 && surface.length > 40, worlds[p].name)
+    assert.ok(surface.every((q) => !caveOnly(q.name)))
+    assert.equal(sites.length, 2)
+    assert.equal(world.points.filter((q) => q.kind === 'cave').length, 2)
+    if (p === 0) {
+      const start = fresh()
+      const nearby = surface.filter((q) => q.pos.length() < 80)
+      for (const name of ['Eisen', 'Kupfer']) assert.ok(nearby.filter((q) => q.name === name).length >= 4)
+      for (const id of ['power', 'polar']) {
+        start.step = stepOf(id)
+        start.x = 0
+        start.z = 18
+        const entrance = sites[0]
+        assert.equal(taskTarget(start, world.points), entrance.id)
+        start.x = entrance.x
+        start.z = entrance.z + 1
+        assert.equal(taskTarget(start, world.points), entrance.id + 'ore0')
+        start.inv.Silizium = 3
+        assert.equal(taskTarget(start, world.points), entrance.id)
+        delete start.inv.Silizium
+      }
+    }
+    for (const c of sites) {
+      const deposits = ore.filter((q) => q.cave === c.id)
+      assert.ok(deposits.length >= 2)
+      assert.deepEqual(new Set(deposits.map((q) => q.name)), new Set(c.minerals))
+      for (let d = -3; d <= c.length - 1; d += 0.5) {
+        const x = centerAt(c, d),
+          z = c.z + c.direction * d,
+          y = world.ground(x, z)
+        assert.ok(y > waterLevel[p], c.name)
+        assert.ok(!world.solid(x, z, y), c.name + ' bei ' + d)
+        if (d >= 0) {
+          assert.equal(insideCave(p, x, z), c)
+          assert.ok(world.solid(x + 9, z, y), c.name)
+          assert.ok(!world.canBuild(x, z))
+        }
+      }
+      assert.ok(world.solid(c.x, c.z + c.direction * (c.length + 1), c.y))
+      world.update(new Vector3(c.x, c.y + 1.7, c.z - c.direction * 6), 0)
+      assert.ok(deposits.every((q) => !q.mesh.visible))
+      for (const q of deposits) {
+        assert.ok(caveOnly(q.name))
+        const { x, y, z } = q.pos
+        assert.ok(!world.solid(x, z, y))
+        assert.equal(insideCave(p, x, z), c)
+        const cam = new Vector3(x, y + 1.7, z)
+        Object.assign(s, { x, y, z })
+        world.update(cam, 0)
+        assert.equal(world.rain.visible, false)
+        assert.equal(e.near()?.id, q.id)
+        const before = s.inv[q.name] ?? 0
+        e.interact()
+        assert.equal(s.inv[q.name], before + 2)
+        assert.equal(q.mesh.visible, false)
+        const until = s.clock + regrowth(q.name)
+        assert.equal(validate(structuredClone(s)).taken[q.id], until)
+        s.clock = until - 1
+        world.update(cam, 0)
+        assert.ok(!q.mesh.visible)
+        s.clock++
+        world.update(cam, 0)
+        assert.ok(q.mesh.visible)
+      }
+    }
+    dispose(world.scene)
+  }
+})
 test('Kampagne von der Notlandung über alle sechs Welten bis zur Entscheidung', () => {
   const s = fresh()
   const e = Object.create(Engine.prototype)
@@ -386,6 +548,7 @@ test('Kampagne von der Notlandung über alle sechs Welten bis zur Entscheidung',
     s,
     ui: {
       save() {},
+      close() {},
       open(i) {
         panel = i
       },
@@ -396,47 +559,160 @@ test('Kampagne von der Notlandung über alle sechs Welten bis zur Entscheidung',
     world: { room() {} },
     cancelBuild() {},
     build: 0,
+    turn: 0,
     tool: false,
     valid: true,
     ghost: { position: { x: 0, z: 6 } },
   })
-  const interact = (kind, name = '', index = 0) => {
-    e.near = () => ({ kind, id: kind, name, index, mesh: { visible: true } })
+  const stage = (id) => assert.equal(story[s.step].id, id)
+  const interact = (id, kind = 'contact', name = '', index = 0) => {
+    panel = -1
+    e.near = () => ({ kind, id, name, index, mesh: { visible: true } })
     e.interact()
   }
+  const talk = (id, choice = 0) => {
+    interact(id)
+    assert.equal(panel, 23, id)
+    e.resolveDialogue(choice)
+    assert.equal(panel, 3)
+  }
+  const kill = (...ids) => {
+    s.dead.push(...ids)
+    e.checkObjective()
+  }
+  const travel = (p, mode = 'land') => {
+    s.p = p
+    s.mode = mode
+  }
+  stage('mara')
+  interact('ship', 'ship')
+  stage('mara')
+  talk('mara')
   e.place()
-  assert.equal(s.step, 1)
-  interact('ore', 'Eisen')
-  interact('ore', 'Kupfer', 1)
-  assert.equal(s.step, 2)
-  interact('ship')
-  assert.equal(s.step, 3)
-  interact('site')
-  s.p = 1
-  interact('site')
-  assert.equal(s.step, 4)
-  s.dead.push('1a')
-  interact('site')
-  s.p = 2
-  interact('site')
-  assert.equal(s.step, 5)
+  stage('raider')
+  kill('0b')
+  stage('liv')
+  delete s.inv.Medikit
+  interact('liv')
+  assert.equal(panel, -1)
+  add(s.inv, 'Medikit', 1)
+  talk('liv')
+  assert.ok(!s.inv.Medikit)
+  stage('power')
+  for (const id of [1, 3]) {
+    for (const [k, n] of Object.entries(buildings[id][1])) add(s.inv, k, n)
+    e.build = id
+    e.place()
+  }
+  stage('toma')
+  interact('toma')
+  stage('toma')
+  add(s.inv, 'Elektronik', 1)
+  talk('toma')
+  assert.ok(!s.inv.Elektronik)
+  talk('juna')
+  const camp = guards('0town4')
+  kill(...camp.slice(0, 3))
+  stage('camp')
+  assert.equal(taskTarget(s, []), camp[3])
+  interact('enno')
+  stage('camp')
+  kill(camp[3])
+  talk('enno')
+  talk('juna', 2)
+  assert.equal(maxHull(s), 140)
+  assert.equal(maxShield(s), 35)
+  stage('repair')
+  assert.equal(story.slice(0, s.step).filter((m) => m.part).length, 3)
+  interact('ship', 'ship')
+  stage('signal')
+  interact('site', 'site')
+  stage('air')
+  s.inv.Sauerstoff = 1
+  assert.equal(e.checkObjective(), false)
+  add(s.inv, 'Sauerstoff', 1)
+  assert.ok(e.checkObjective())
+  stage('hunter')
+  travel(1)
+  kill('1a')
+  talk('sefa')
+  assert.equal(s.inv.Sauerstoff, 1)
+  interact('site', 'site')
+  talk('sarun')
+  assert.equal(s.inv.Filter, 1)
+  stage('song')
+  travel(2)
   s.scans.push(2)
-  interact('site')
-  s.p = 3
-  interact('site')
-  s.p = 4
-  interact('site')
-  assert.equal(s.step, 7)
+  e.checkObjective()
+  add(s.inv, 'Heilkraut', 2)
+  talk('nima')
+  stage('freight')
+  travel(2, 'station')
+  talk('exchange')
+  assert.equal(s.inv.Titan, 2)
+  assert.equal(s.inv.Fasern, 2)
+  travel(0)
+  stage('polar')
+  assert.equal(e.checkObjective(), false)
+  s.tech.push(1)
+  e.checkObjective()
+  travel(3)
+  talk('edda')
+  stage('radar')
+  interact('site', 'site')
+  e.resolveDialogue(1)
+  stage('radar')
+  talk('site', 2)
+  stage('ice')
+  assert.equal(e.checkObjective(), false)
+  add(s.inv, 'Kryokristall', 2)
+  assert.ok(e.checkObjective())
+  travel(0)
+  stage('heat')
+  assert.equal(e.checkObjective(), false)
+  s.tech.push(2)
+  e.checkObjective()
+  travel(4)
+  kill(...guards('4town4'))
+  interact('site', 'site')
+  stage('reactor')
   add(s.inv, 'Thermalkristall', 1)
-  interact('site')
-  assert.equal(s.step, 8)
-  s.p = 5
-  s.dead.push('warden')
-  e.next()
-  interact('site')
+  interact('site', 'site')
+  assert.ok(!s.inv.Thermalkristall)
+  stage('intercept')
+  travel(5, 'space')
+  kill('5space')
+  travel(5)
+  stage('warden')
+  kill('warden')
+  interact('site', 'site')
   assert.equal(panel, 15)
   e.finish(2)
-  assert.equal(s.step, 10)
+  stage('free')
   assert.equal(s.gun, 6)
   assert.ok(s.rep[2] > s.rep[1])
+  assert.deepEqual(validate(structuredClone(s)), s)
+})
+
+test('Ausrüstung im Rucksack, Atmosphären und Spielstände der ersten Kampagne', () => {
+  const s = fresh()
+  for (const p of [1, 3, 4, 5]) assert.ok(environment(s, p).air)
+  for (const p of [0, 2]) assert.ok(!environment(s, p).air)
+  assert.ok(!environment(s, 2).ready)
+  assert.ok(!environment(s, 3).ready)
+  assert.ok(!environment(s, 4).ready)
+  s.tech.push(1, 2)
+  assert.ok(environment(s, 3).ready)
+  delete s.inv.Sauerstoff
+  s.cargo.Sauerstoff = 10
+  assert.ok(!environment(s, 3).ready)
+  for (let step = 0; step <= 10; step++) {
+    const old = { ...fresh(), v: 1, step, p: step < 8 ? 4 : 5, mode: 'space' }
+    delete old.pact
+    const next = validate(old)
+    assert.equal(next.v, 2)
+    if (step < 7) assert.equal(next.p, 0)
+    if (step === 10) assert.equal(next.step, finalStep)
+    assert.deepEqual(validate(structuredClone(next)), next)
+  }
 })

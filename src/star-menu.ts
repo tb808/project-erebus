@@ -2,10 +2,11 @@ import { worlds } from './data.ts'
 import type { Engine } from './engine.ts'
 import { StarChart } from './star-chart.ts'
 import { currentOrbit, destinations, distanceLabel, locked, meridian, orbits, position } from './system.ts'
-import { story } from './story.ts'
+import { completed, finalStep, lockReason, story, stationId } from './story.ts'
+import { environment } from './campaign.ts'
+import { caveOnly } from './geology.ts'
 
 const tint = (id: number) => '#' + worlds[id].haze.toString(16).padStart(6, '0')
-const stationId = worlds.length
 function location(e: Engine) {
   if (
     e.s.mode === 'station' ||
@@ -22,12 +23,12 @@ export class StarMenu {
   private picked = false
 
   render(e: Engine) {
-    const mission = story[e.s.step][1]
+    const mission = story[e.s.step].planet
     if (this.state !== e.s) {
       this.state = e.s
       this.picked = false
     }
-    if (!this.picked) this.selected = e.s.step < 10 && !locked(e.s, mission) ? mission : e.s.p
+    if (!this.picked) this.selected = e.s.step < finalStep && !locked(e.s, mission) ? mission : e.s.p
     return `<section class="star-menu" aria-label="Sternenkarte des Erebus-Systems">
       <div class="chart-grid">
         <div class="chart-stage" aria-label="Interaktive 3D-Sternenkarte">
@@ -122,30 +123,32 @@ export class StarMenu {
     const here = id === from
     const forbidden = locked(e.s, id)
     const orbit = e.s.mode === 'space'
-    const mission = e.s.step < 10 && story[e.s.step][1] === id
+    const mission = e.s.step < finalStep && story[e.s.step].planet === id
     const eligible = this.canJump(e)
     const label = here
       ? 'Aktueller Standort'
       : forbidden
-        ? 'Archiv gesperrt'
+        ? 'Route gesperrt'
         : orbit
           ? 'Sprung nach ' + destinations[id].name
           : 'Sprung im Orbit verfügbar'
-    const guidance =
-      e.s.mode === 'station'
-        ? 'Kehre zu Hangar 01 zurück und docke mit E ab.'
-        : here
-          ? orbit
-            ? 'Drücke nach dem Schliessen E, um zu landen.'
-            : 'Sprünge zu anderen Planeten startest du aus dem Orbit.'
-          : forbidden
-            ? 'Folge der Hauptmission, um Zugang zum Archiv zu erhalten.'
+    const prep = p && environment(e.s, id)
+    const guidance = forbidden
+      ? lockReason(id)
+      : mission && story[e.s.step].id === 'intercept'
+        ? 'Vor der Landung musst du den Abfangjäger ausschalten.'
+        : e.s.mode === 'station'
+          ? 'Kehre zu Hangar 01 zurück und docke mit E ab.'
+          : here
+            ? orbit
+              ? 'Drücke nach dem Schliessen E, um zu landen.'
+              : 'Sprünge zu anderen Planeten startest du aus dem Orbit.'
             : orbit
               ? 'WASD übernimmt die Steuerung. Im Zielorbit landest du mit E.'
               : e.s.mode === 'cabin'
                 ? 'Starte die Triebwerke am Cockpit mit E.'
-                : e.s.step < 3
-                  ? 'Repariere die Fähre und starte vom Cockpit aus.'
+                : !completed(e.s, 'air')
+                  ? 'Schliesse die Startvorbereitungen auf Aether ab.'
                   : 'Steige in deine Fähre und starte die Triebwerke.'
     this.chart.setRoute(from, id)
     for (const button of view.querySelectorAll<HTMLButtonElement>(
@@ -162,7 +165,7 @@ export class StarMenu {
             ? 'Standort'
             : locked(e.s, target)
               ? 'Gesperrt'
-              : e.s.step < 10 && story[e.s.step][1] === target
+              : e.s.step < finalStep && story[e.s.step].planet === target
                 ? 'Hauptmission'
                 : (worlds[target]?.kind ?? 'Handelsstation')
     }
@@ -192,7 +195,10 @@ export class StarMenu {
         <div><dt>Gravitation</dt><dd>${p.g.toLocaleString('de-CH')} g</dd></div>
         <div><dt>Gefahr</dt><dd>${p.risk}</dd></div>
       </dl>
-      <div class="star-ores"><small>Rohstoffe</small><ul>${p.ore.map((ore) => '<li>' + ore + '</li>').join('')}</ul></div>
+      <div class="star-ores"><small>Rohstoffe</small><ul>${p.ore.map((ore) => '<li>' + ore + (caveOnly(ore) ? ' · nur Höhlen' : '') + '</li>').join('')}</ul></div>
+      <div class="briefing"><strong>Vorbereitung</strong>
+        <p>${prep.hint}</p><b class="${prep.ready ? 'ready' : 'missing'}">${prep.checks.join(' · ')}</b>
+      </div>
       <div class="chart-jump">
         ${fly}
         <button type="button" data-jump ${eligible ? '' : 'disabled'}>${label}</button>

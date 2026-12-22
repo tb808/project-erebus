@@ -5,11 +5,13 @@ import { fresh, settings } from '../src/state.ts'
 import { Engine } from '../src/engine.ts'
 import { World, dispose } from '../src/world.ts'
 import { validate } from '../src/save.ts'
+import { access, finalStep, stepOf } from '../src/story.ts'
+import { locked } from '../src/system.ts'
 import { stores, hall } from '../src/meridian.ts'
 import { destinations, planets, meridian, placeShip, position, starRadius } from '../src/system.ts'
 
 function pilot() {
-  const s = Object.assign(fresh(), { step: 8, mode: 'space' })
+  const s = Object.assign(fresh(), { step: finalStep, mode: 'space' })
   placeShip(s, planets[0])
   return Object.assign(Object.create(Engine.prototype), {
     s,
@@ -88,9 +90,49 @@ test('Andocken, Stationsplan, alle Ladentheken und Rückflug', () => {
   dispose(e.world.scene)
 })
 
+test('Alle Routen öffnen stufenweise und gelten für Anflug, Sprung, Landung und freien Flug', () => {
+  const e = pilot()
+  for (const [i, body] of planets.entries()) {
+    if (!i) continue
+    e.s.step = access[i] - 1
+    e.s.p = 0
+    for (const other of planets) assert.equal(locked(e.s, other.index), other.index >= i)
+    e.setCourse(body)
+    assert.ok(!e.auto)
+    e.travel('space', i)
+    assert.equal(e.s.p, 0)
+    placeShip(e.s, body)
+    e.interact()
+    assert.equal(e.s.mode, 'space')
+    e.move(0.062)
+    assert.ok(position(e.s).distanceTo(body.center) > body.range)
+    assert.equal(e.s.p, 0)
+    e.s.step++
+    assert.ok(!locked(e.s, i))
+  }
+  dispose(e.world.scene)
+})
+
+test('Bei der Blockade bleibt die Landung gesperrt und die Rettung bringt dich nach Aether', () => {
+  const e = pilot()
+  e.s.step = stepOf('intercept')
+  e.s.p = 5
+  placeShip(e.s, planets[5])
+  e.interact()
+  assert.equal(e.s.mode, 'space')
+  e.s.hp = e.s.hull = 0
+  e.rescue(true)
+  assert.equal(e.s.p, 0)
+  assert.equal(e.s.mode, 'land')
+  assert.equal(e.s.step, stepOf('intercept'))
+  assert.equal(e.s.hull, 100)
+  assert.equal(e.s.hp, 100)
+  dispose(e.world.scene)
+})
+
 test('E landet nur im Zielorbit und wahrt die Archivsperre beim freien Flug', () => {
   const e = pilot()
-  e.s.step = 3
+  e.s.step = stepOf('song')
   e.s.y = 3300
   e.interact()
   assert.equal(e.s.mode, 'space')

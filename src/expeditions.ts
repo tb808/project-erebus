@@ -1,4 +1,5 @@
 import { ships, worlds } from './data.ts'
+import { surfaceOres } from './geology.ts'
 import { add, weight, type Game } from './state.ts'
 
 export const landLimit = 648
@@ -19,7 +20,7 @@ const locations = [
 // One site per sector except C3, which contains the original landing area.
 // Keep IDs tied to coordinates so rebuilding a world preserves discoveries.
 const stride = (2 * landLimit) / 5
-export const expeditions = worlds.map((w, p) => {
+export const expeditions = worlds.map((_, p) => {
   const random = rng(3017 + p * 7919)
   const types = Array.from({ length: 24 }, (_, i) => locations[i % locations.length])
   return Array.from({ length: 25 }, (_, i) => {
@@ -37,7 +38,7 @@ export const expeditions = worlds.map((w, p) => {
       x: offset(col),
       z: offset(row),
       remote: col === 0 || col === 4 || row === 0 || row === 4,
-      resource: w.ore[Math.floor(random() * w.ore.length)],
+      resource: surfaceOres[p][Math.floor(random() * surfaceOres[p].length)],
     }
   })
 })
@@ -66,12 +67,12 @@ export function survey(s: Game, site: Site) {
     reward = '+36 Schuss'
   } else if (
     (site.type === 'Kristallhain' || site.type === 'Bohrfeld') &&
-    weight(s.cargo) + 3 <= ships[s.ship][2]
+    weight(s.cargo) + 1 <= ships[s.ship][2]
   ) {
-    add(s.cargo, site.resource, 6)
-    reward = '+6 ' + site.resource + ' im Frachtraum'
+    add(s.cargo, site.resource, 2)
+    reward = '+2 ' + site.resource + ' im Frachtraum'
   } else {
-    const credits = site.remote ? 180 : 90
+    const credits = site.remote ? 25 : 12
     s.credits += credits
     reward = '+' + credits + ' CR'
   }

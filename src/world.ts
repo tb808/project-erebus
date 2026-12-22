@@ -1,9 +1,21 @@
 import * as T from 'three'
+import { completed, type MissionId } from './story.ts'
+import {
+  caves,
+  centerAt,
+  caveWall,
+  clearApproach,
+  insideCave,
+  nearCave,
+  surfaceOres,
+  widthAt,
+} from './geology.ts'
+import { gallery, caveLight } from './caves.ts'
 import { landmark, fieldBeacon, stoneGate, crystals } from './landmarks.ts'
 import { expeditions, landLimit, nearbySite, type Site } from './expeditions.ts'
 import { planetMaterial, sunMaterial } from './orbit.ts'
 import { bazaar, stationHull } from './meridian.ts'
-import { planets, meridian, starRadius, arrival } from './system.ts'
+import { planets, meridian, starRadius, arrival, locked } from './system.ts'
 import { buildings, worlds, ships } from './data.ts'
 import { daylight, localHour, storm, type Game, type settings } from './state.ts'
 import { apartment, liftX, liftZ, storey, threshold, trades, type House, type Rect } from './interiors.ts'
@@ -25,6 +37,7 @@ import {
 import { pod, outdoor } from './buildings.ts'
 import { person, creature, pose, equipWorker, workerPose } from './characters.ts'
 import { communities, cultures, district, inTown } from './settlements.ts'
+import { residentName, type Culture } from './cities.ts'
 import { terrain, skyDome, height, rng, clamp, waterLevel, type Terrain } from './terrain.ts'
 export const V = T.Vector3
 export type Point = {
@@ -35,6 +48,9 @@ export type Point = {
   kind: string
   index: number
   activity?: string
+  culture?: Culture
+  population?: number
+  cave?: string
 }
 export type Enemy = Point & {
   hp: number
@@ -149,6 +165,7 @@ export class World {
   }
   // Index the thousands of static rocks and trees separately from structures.
   terrainBlock = (x: number, z: number, w: number, d: number, h: number, base = this.ground(x, z)) => {
+    if (clearApproach(this.s.p, x, z)) return
     const b = { x, z, w: w / 2, d: d / 2, h, base }
     for (let i = Math.floor((x - b.w) / 32); i <= Math.floor((x + b.w) / 32); i++)
       for (let j = Math.floor((z - b.d) / 32); j <= Math.floor((z + b.d) / 32); j++) {
@@ -167,6 +184,7 @@ export class World {
       }
   }
   solid(x: number, z: number, y: number, r = 0.34) {
+    if (this.s.mode === 'land' && caveWall(this.s.p, x, z, r)) return true
     for (const b of this.obstacles(x, z, r)) {
       if (
         Math.abs(b.x - x) < b.w + r &&
@@ -192,7 +210,11 @@ export class World {
       const steps = Math.ceil(Math.hypot(dx, dz) / 2)
       for (let i = 1; i < steps; i++) {
         const t = i / steps
-        if (this.ground(a.x + dx * t, a.z + dz * t) > a.y + (b.y - a.y) * t) return false
+        if (
+          caveWall(this.s.p, a.x + dx * t, a.z + dz * t, 0) ||
+          this.ground(a.x + dx * t, a.z + dz * t) > a.y + (b.y - a.y) * t
+        )
+          return false
       }
     }
     for (const r of this.obstacles((a.x + b.x) / 2, (a.z + b.z) / 2, Math.abs(dx) / 2, Math.abs(dz) / 2)) {
@@ -215,6 +237,7 @@ export class World {
       this.s.mode === 'land' &&
       Math.max(Math.abs(x), Math.abs(z)) <= landLimit - 4 &&
       !inTown(x, z, 0, 4) &&
+      !nearCave(0, x, z, 6) &&
       this.ground(x, z) > waterLevel[0] + 1 &&
       !Array.from(this.obstacles(x, z, 3)).some(
         (b) => Math.abs(x - b.x) < b.w + 2.95 && Math.abs(z - b.z) < b.d + 2.95,
@@ -350,31 +373,17 @@ export class World {
         this.room(b.x, b.z, b.id, b.turn, i)
         yield
       }
-    const ores = [0xade1fd, 0xff8541, 0x87ffe8, 0xbbec65]
+    const minerals: Record<string, number> = {
+      Silizium: 0x87ffe8,
+      Quarz: 0xffdeab,
+      Leuchtkristall: 0xf19aff,
+      Kryokristall: 0x99ebff,
+      Thermalkristall: 0xff9138,
+      Energiekern: 0x70ffed,
+    }
+    const ores = w.ore.map((name, k) => minerals[name] ?? [0xade1fd, 0xff8541, 0x87ffe8, 0xbbec65][k])
     const samples: T.Object3D[] = []
-    for (let i = 0; i < 152; i++) {
-      if (i % 8 === 0) yield
-      let [x, z] = [
-        [-3, 10],
-        [4, 8],
-        [7, 20],
-        [-6, 23],
-        [9, -3],
-        [13, 8],
-        [14, 22],
-        [-1, 28],
-      ][i] || [rand() * 186 - 93, rand() * 186 - 93]
-      if (
-        i > 7 &&
-        (this.solid(x, z, this.ground(x, z), 1.1) ||
-          this.ground(x, z) < waterLevel[p] + 0.4 ||
-          inTown(x, z, p, 2) ||
-          Math.abs(x) < 5 ||
-          Math.hypot(x, z - 10) < 19)
-      )
-        continue
-      const k = i % 4,
-        id = p + 'ore' + i
+    for (let k = 0; k < w.ore.length; k++) {
       const node = new Parts()
       node.put(new T.DodecahedronGeometry(0.69).scale(1.36, 0.85, 1), w.stone, 0, 0.18, 0)
       for (let j = 0; j < 6; j++) {
@@ -393,9 +402,50 @@ export class World {
         )
       }
       node.tube(ores[k], 0, 0.94, 0, 0.17, 0.63, 0, 0, 0.06, 6, true)
-      const sample = node.done()
-      if (i < 4) samples.push(sample)
-      this.point(id, w.ore[k], x, z, sample, 'ore', k)
+      samples.push(node.done())
+    }
+    for (const [index, c] of caves[p].entries()) {
+      const entrance = this.point(c.id, c.name, c.x, c.z, gallery(c), 'cave', index, c.y)
+      entrance.mesh.name = c.name
+      for (const [j, ratio] of [0.32, 0.61, 0.84, 0.92].entries()) {
+        const depth = Math.round(c.length * ratio)
+        const k = w.ore.indexOf(c.minerals[j % c.minerals.length])
+        const x = centerAt(c, depth) + (j % 2 ? 1 : -1) * (widthAt(c, depth) - 1.52)
+        const q: Point = this.point(
+          c.id + 'ore' + j,
+          w.ore[k],
+          x,
+          c.z + c.direction * depth,
+          samples[k].clone(),
+          'ore',
+          k,
+        )
+        q.cave = c.id
+        q.mesh.visible = false
+      }
+      yield
+    }
+    // Scatter a small, guaranteed supply around the landing zone. Keep the centre clear.
+    const common = surfaceOres[p]
+    for (let i = 0; i < 12; i++) {
+      const k = w.ore.indexOf(common[i % common.length])
+      for (let attempt = 0; attempt < 60; attempt++) {
+        const angle = ((i + rand() * 0.7) * Math.PI) / 6,
+          radius = 23 + rand() * 48
+        const x = Math.cos(angle) * radius,
+          z = Math.sin(angle) * radius
+        const y = this.ground(x, z)
+        if (
+          this.solid(x, z, y, 1.1) ||
+          y < waterLevel[p] + 0.5 ||
+          inTown(x, z, p, 3) ||
+          nearCave(p, x, z, 5) ||
+          this.points.some((q) => Math.hypot(x - q.pos.x, z - q.pos.z) < 7)
+        )
+          continue
+        this.point(p + 'field' + i, w.ore[k], x, z, samples[k].clone(), 'ore', k)
+        break
+      }
     }
     this.enemy(
       p + 'a',
@@ -462,16 +512,49 @@ export class World {
       mesh: h.rooms[floor],
     }
   }
+  // These contacts stay on duty independently of the residents' daily schedules.
+  private contacts() {
+    const p = this.s.p
+    const contact = (
+      id: string,
+      name: string,
+      x: number,
+      z: number,
+      job: number,
+      color: number,
+      until?: MissionId,
+      after?: MissionId,
+    ) => {
+      const mesh = person(p, job, false, color)
+      equipWorker(mesh, job)
+      mesh.userData.until = until
+      mesh.userData.after = after
+      this.point(id, name, x, z, mesh, 'contact', job)
+    }
+    const [city, village, , , camp] = communities[p]
+    if (p === 0) {
+      contact('mara', 'Mara · Sanitäterin', 1, 12, 3, 0x3ac6aa)
+      contact('liv', 'Liv · Pilotin', -47, -28, 1, 0xff984a, 'liv')
+      contact('livHome', 'Liv · Pilotin', 6, 15, 1, 0xff984a, undefined, 'liv')
+      contact('toma', 'Toma · Mechaniker', 34, 0, 2, 0xffbc43)
+      contact('juna', 'Juna · Talwacht', city.x, city.z + 30, 5, 0x58b2ff)
+      contact('enno', 'Enno · Kurier', camp.x, camp.z + 5, 0, 0xffc16a, 'enno')
+      contact('ennoHome', 'Enno · Kurier', city.x, city.z + 24, 0, 0xffc16a, undefined, 'enno')
+    }
+    if (p === 1) {
+      contact('sefa', 'Sefa · Bergfrau', -4, -65, 2, 0x41dfdc, 'sefa')
+      contact('sarun', 'Sefa · Sarun', city.x, city.z + 30, 2, 0x41dfdc, undefined, 'sefa')
+    }
+    if (p === 2) contact('nima', 'Nima · Heilerin', city.x, city.z + 30, 3, 0xffae54)
+    if (p === 3) contact('edda', 'Edda · Funkerin', village.x, village.z + 16, 5, 0xff993f)
+  }
   private *populate() {
     const p = this.s.p
     this.scene.add(this.roomLight)
+    this.contacts()
     const trader = this.point('shop', 'Freie Händler', 40, 0, person(p))
     trader.mesh.rotation.y = -1.25
-    const locals = trades.map((job, i) => {
-      const worker = person(p, i, false, job.color)
-      equipWorker(worker, i)
-      return worker
-    })
+    const workers = new Map<Culture, T.Group[]>()
     for (const t of communities[p]) {
       yield
       const { x, z, kind, id, name } = t
@@ -485,8 +568,12 @@ export class World {
       } = yield* district(t, p, (a, b, w, d, h, base) => this.terrainBlock(x + a, z + b, w, d, h, y + base))
       for (const road of roads) this.mapRoads.push({ ...road, x: x + road.x, z: z + road.z })
       for (const tent of tents) this.mapTents.push({ ...tent, x: x + tent.x, z: z + tent.z })
-      if (kind === 'city') this.transit = area.children.filter((obj) => obj.name === 'transit')
-      const point = this.point(id, name, x, z, area, kind)
+      if (kind === 'city') this.transit.push(...area.children.filter((obj) => obj.name === 'transit'))
+      const point: Point = this.point(id, name, x, z, area, kind)
+      if (kind === 'city') {
+        point.culture = t.culture
+        point.population = houses.length
+      }
       this.districts.push(point)
       if (kind === 'camp') {
         this.fires.push(area.getObjectByName('fire')!)
@@ -518,16 +605,24 @@ export class World {
         this.houses.push({ ...h, x: x + h.x, z: z + h.z, y, rooms })
       }
       let i = 0
-      for (const plan of plans(p, houses, obstacles, t.radius)) {
+      const locals = workers.get(t.culture) ?? []
+      workers.set(t.culture, locals)
+      for (const plan of plans(p, houses, obstacles, t)) {
+        if (!locals[plan.job]) {
+          const worker = person(p, plan.job, false, trades[plan.job].color, t.city)
+          equipWorker(worker, plan.job)
+          locals[plan.job] = worker
+        }
         const q: Point = this.point(
           id + (plan.vendor ? 'market' : 'local' + i),
-          cultures[p].people + ' · ' + plan.title,
+          kind === 'city' ? residentName(p, t, i, plan.title) : t.culture.people + ' · ' + plan.title,
           x,
           z,
           locals[plan.job].clone(),
           'resident',
           i,
         )
+        q.culture = t.culture
         this.residents.push({ q, x, z, plan })
         i++
         yield
@@ -608,8 +703,9 @@ export class World {
   }
   animateLife(cam: T.Vector3, dt: number) {
     const { p, clock: t } = this.s
-    this.transit.forEach((craft, i) => {
-      const a = t * (i ? -0.21 : 0.29) + i * 2
+    this.transit.forEach((craft, index) => {
+      const i = index % 2
+      const a = t * (i ? -0.21 : 0.29) + index * 2
       craft.position.set(Math.sin(a) * 39, 45 + i * 6 + 2 * Math.sin(a * 3), Math.cos(a) * 37)
       craft.rotation.set(0.05 * Math.cos(3 * a), a + ((i ? -1 : 1) * Math.PI) / 2, 0.19, 'YXZ')
     })
@@ -655,7 +751,9 @@ export class World {
     const beacon = fieldBeacon(w.accent)
 
     const ore = (id: string, x: number, z: number, k: number) => {
-      this.point(p + 'vein' + id, w.ore[k], x, z, samples[k].clone(), 'ore', k)
+      const name = surfaceOres[p][k % surfaceOres[p].length]
+      const slot = w.ore.indexOf(name)
+      this.point(p + 'fieldVein' + id, name, x, z, samples[slot].clone(), 'ore', slot)
     }
     for (const [index, site] of expeditions[p].entries()) {
       if (!site) continue
@@ -664,7 +762,7 @@ export class World {
       this.point(id, name, x, z, beacon.clone(), 'survey', index)
       this.block(x, z, 1.1, 1.1, 1.7)
       this.outpost(site, wreck)
-      for (let i = 0; i < 4; i++) ore(site.sector + i, x + 10 + i * 2, z + 5 + Math.sin(i * 2) * 3, i)
+      if (type === 'Bohrfeld' || type === 'Kristallhain') ore(site.sector, x + 10, z + 9, index)
       if (type === 'Frachtwrack' || type === 'Bohrfeld')
         this.enemy(id + 'guard', 'pirate', x - 9, z + 6, 85 + 13 * p, 'Plünderer')
       else if (type === 'Steintor' || type === 'Aussenstation')
@@ -673,23 +771,15 @@ export class World {
         this.enemy(id + 'guard', 'beast', x - 7, z + 9, 115, 'Revierjäger')
     }
     // Small independent deposits between landmarks, with stable IDs for respawn.
-    for (let i = 0; i < 430; i++) {
-      if (i % 20 === 0) yield
+    for (let i = 0; i < 96; i++) {
+      if (i % 24 === 0) yield
       const x = (random() * 2 - 1) * (landLimit - 6),
         z = (random() * 2 - 1) * (landLimit - 6)
-      if (Math.max(Math.abs(x), Math.abs(z)) < 105) continue
+      if (Math.max(Math.abs(x), Math.abs(z)) < 105 || nearCave(p, x, z, 5)) continue
       const site = nearbySite(x, z, p)
       if (site && Math.hypot(x - site.x, z - site.z) < 26) continue
-      for (let j = 0; j < 3; j++) {
-        const a = x + j * 2.3,
-          b = z + Math.sin(i + j * 2) * 2.6
-        if (
-          !inTown(a, b, p, 2) &&
-          this.ground(a, b) > waterLevel[p] + 0.35 &&
-          !this.solid(a, b, this.ground(a, b), 1)
-        )
-          ore(String(i * 3 + j), a, b, (i + j) % 4)
-      }
+      const y = this.ground(x, z)
+      if (!inTown(x, z, p, 2) && y > waterLevel[p] + 0.4 && !this.solid(x, z, y, 1)) ore(String(i), x, z, i)
     }
   }
   outpost(site: Site, wreck: T.Group) {
@@ -850,7 +940,8 @@ export class World {
       }
       this.point(id, name, center.x, center.z, globe, 'planet', index, center.y)
       const spawn = arrival(body)
-      this.enemy(index + 'space', 'fighter', spawn.x, spawn.z - 70, 160, 'Abfangjäger', spawn.y)
+      if (!locked(this.s, index))
+        this.enemy(index + 'space', 'fighter', spawn.x, spawn.z - 70, 160, 'Abfangjäger', spawn.y)
       const rocks = new T.InstancedMesh(
         new T.DodecahedronGeometry(1),
         new T.MeshStandardMaterial({ color: worlds[index].stone }),
@@ -900,8 +991,15 @@ export class World {
     this.sun.target.position.copy(cam)
     this.sun.intensity = day * 2.28
     this.hemi.intensity = 0.42 + day * 1.26
+    const cave = insideCave(p, cam.x, cam.z)
+    this.roomLight.color.set(cave ? caveLight(p) : 0xffeddb)
+    this.roomLight.distance = cave ? 10 : 5.6
+    if (cave) {
+      this.roomLight.position.copy(cam)
+      this.roomLight.intensity = 8
+    }
     if (this.rain) {
-      this.rain.visible = !!this.cfg.particles && !this.inside(cam.x, cam.z, cam.y)
+      this.rain.visible = !!this.cfg.particles && !cave && !this.inside(cam.x, cam.z, cam.y)
       if (this.rain.visible) {
         this.rain.position.copy(cam)
         this.rain.geometry.setDrawRange(0, bad ? 1100 : p === 4 || p === 2 ? 175 : 65)
@@ -920,8 +1018,19 @@ export class World {
       }
     }
     for (const q of this.points) {
+      if (q.kind === 'contact') {
+        const { until, after } = q.mesh.userData
+        q.mesh.visible = (!until || !completed(s, until)) && (!after || completed(s, after))
+        if (q.mesh.visible && q.pos.distanceToSquared(cam) < 60 ** 2) {
+          q.mesh.rotation.y = Math.atan2(cam.x - q.pos.x, cam.z - q.pos.z)
+          workerPose(q.mesh, t, q.index, false, true, false)
+        }
+      }
       if (q.kind === 'ore')
-        q.mesh.visible = !(s.taken[q.id] > t) && q.pos.distanceToSquared(cam) < this.cfg.range ** 2 * 0.15
+        q.mesh.visible =
+          !(s.taken[q.id] > t) &&
+          (!q.cave || q.cave === cave?.id) &&
+          q.pos.distanceToSquared(cam) < this.cfg.range ** 2 * 0.15
     }
   }
 }

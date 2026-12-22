@@ -1,6 +1,7 @@
 import * as T from 'three'
 import { Parts, dark, gray, black, white, orange, blue, red } from './models.ts'
 import { cultures } from './settlements.ts'
+import type { Culture } from './cities.ts'
 
 // Each pivot is a separate merged mesh. Clones share buffers, never joint transforms.
 function joint(root: T.Group, parts: Parts, name: string, x: number, y: number, z: number, phase: number) {
@@ -36,9 +37,15 @@ export function pose(root: T.Object3D, time: number, stride: number) {
     }
   }
 }
-export function person(p: number, variant = 0, armed = false, uniform?: number) {
-  const { wall, roof, trim } = cultures[p]
-  const cloth = armed ? 0x572931 : (uniform ?? [roof, wall, 0x374759, roof][variant % 4])
+export function person(p: number, variant = 0, armed = false, uniform?: number, local?: Culture) {
+  const { wall, roof, trim } = local ?? cultures[p]
+  const cloth = armed
+    ? 0x572931
+    : local
+      ? variant % 2
+        ? wall
+        : roof
+      : (uniform ?? [roof, wall, 0x374759, roof][variant % 4])
   const plate = armed ? 0x312f35 : variant % 2 ? roof : wall
   const light = armed ? red : (uniform ?? trim)
   const skin =
@@ -58,6 +65,11 @@ export function person(p: number, variant = 0, armed = false, uniform?: number) 
   b(dark, 0, 1.26, -0.29, 0.45, 0.47, 0.21, 0, 0, 0, 0.05)
   m.tube(black, 0, 1.54, 0, 0.14, 0.23)
   m.tube(plate, 0, 1.51, 0, 0.3, 0.1, 0, 0, 0.26)
+  if (local) {
+    // A civic sash and shoulder band leave the trade colours and tools visible.
+    b(wall, 0, 1.29, 0.316, 0.091, 0.61, 0.029, 0, 0, 0.82)
+    m.tube(trim, 0, 1.49, 0, 0.312, 0.046, 0, 0, 0.31, 10, true)
+  }
   for (const s of [-1, 1]) {
     b(plate, s * 0.2, 0.95, 0.227, 0.134, 0.17, 0.11, 0, 0, 0, 0.022)
     b(black, s * 0.18, 1.31, 0.278, 0.054, 0.4, 0.04, 0, 0, -s * 0.17)

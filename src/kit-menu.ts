@@ -27,7 +27,8 @@ const itemNotes: Record<string, string> = {
   Zellen: 'Energiereserve für ARC Ion und Echo ∞.',
   Eisen: 'Grundmaterial für Gebäude, Munition und die Reparatur der Fähre.',
   Kupfer: 'Leitfähiges Erz für Elektronik, Energieanlagen und Schiffsreparaturen.',
-  Silizium: 'Grundstoff für Forschung, Solarenergie und Elektronik.',
+  Silizium:
+    'Grundstoff für Forschung, Solarenergie und Elektronik. Nur in Höhlen auf Aether und Cryon zu finden.',
   Panzerung: 'Verringert eingehenden Schaden um 36 %, solange sie ausgerüstet ist.',
   Filter: 'Schützt auf Nyxis vor Gift. Der Gasfilter wirkt, solange er sich im Rucksack befindet.',
 }
@@ -456,7 +457,7 @@ export class KitMenu {
       <p class="kit-note">Alle 300 XP erhältst du einen Fähigkeitspunkt.</p>
       ${[
         ['Kampf', 'Schneller nachladen'],
-        ['Technik', 'Mehr Rohstoffe abbauen'],
+        ['Technik', 'Pro Stufe +20 % Chance auf einen zusätzlichen Rohstoff'],
         ['Raumfahrt', 'Schneller fliegen'],
         ['Erkundung', 'Weiter scannen'],
       ]
