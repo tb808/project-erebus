@@ -1,3 +1,4 @@
+import { rewards } from './economy.ts'
 import { buildings, weapons, ships, type Stock } from './data.ts'
 import { story } from './story.ts'
 export type Base = { id: number; x: number; z: number; turn: number; on: boolean }
@@ -36,7 +37,7 @@ export function fresh() {
     oxygen: 100,
     shield: 35,
     clock: 0,
-    credits: 40,
+    credits: rewards.start,
     inv: { Eisen: 4, Kupfer: 2, Munition: 72, Medikit: 3, Sauerstoff: 1 } as Stock,
     warehouse: {} as Stock,
     cargo: {} as Stock,
@@ -180,6 +181,6 @@ export function tickBase(s: Game, dt: number) {
       if (b.id === 6) add(w, ['Eisen', 'Kupfer'][Math.floor(s.clock / 30) % 2], n)
       if (b.id === 8) add(w, 'Heilkraut', n)
       if (b.id === 13) add(w, 'Medikit', n)
-      if (b.id === 10 && s.staff.includes(1) && pay(w, { Platten: 1 })) s.credits += 10
+      if (b.id === 10 && s.staff.includes(1) && pay(w, { Platten: 1 })) s.credits += rewards.plate
     }
 }

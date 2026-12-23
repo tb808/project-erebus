@@ -16,7 +16,7 @@ Wähle **Neues Spiel**. Deine Schicht bei der Aegis-Koalition beginnt im Hangar 
 4. **Ein zerbrechliches Bündnis** spielt auf Nyxis und im Orbit. Zur Bergung steuerst du die Signale manuell an. Löse den Schub und drücke innerhalb von 22 Metern bei weniger als 10 m/s **E**.
 5. **Der Verrat** beginnt am Horchposten auf Cryon und führt zurück zu vertrauten Gesichtern auf Aether.
 6. **Vorbereitung auf den Krieg** gibt dir einen Flottenhof auf Ignaris. Bring Materialien zu den Fundamenten, bestücke die Maschinen und rüste deine Einheit aus.
-7. **Der letzte Planet** führt durch drei Sperrringe auf Erebus-6. Die Halleneingänge liegen im Süden. Nach der Entscheidung an der Konsole kehrst du nach Aether zurück. Im freien Spiel findest du die Aufbauhilfe an jedem Landeplatz.
+7. **Der letzte Planet** führt durch drei Sperrringe auf Erebus-6. Die Festung erstreckt sich über bis zu 275 × 260 Meter. Im Aussenhof, an der Ostbatterie, im Industriebereich und vor der Zentrale kämpfen jeweils über 30 Verbündete gegen 40 bis 48 Gardisten. Die Anzeige zählt die kampffähigen Einheiten. Die Halleneingänge liegen im Süden. Vom Waffenhaus führt die Querstrasse nach Westen zum zweiten Tor. Nach der Entscheidung an der Konsole kehrst du nach Aether zurück. Im freien Spiel findest du die Aufbauhilfe an jedem Landeplatz.
 
 Begleiter folgen deiner Spur. Wenn du sie verlierst, führt die goldene Markierung zur Gruppe zurück. Warte am Ziel, bis alle angekommen sind, und interagiere mit **E**. **J** zeigt Kapitel, Missionskette, Spuren, Entscheidungen und Verbündete.
 
@@ -68,7 +68,11 @@ Falls der Browser den Mauszeiger freigibt, klicke auf **Weiterspielen**. Im Paus
 
 ## Versorgung und Fortschritt
 
+Neue Spiele beginnen mit **120 Credits**. Ein reguläres Missionsziel bringt 66 Credits, ein selbst ausgeschalteter Gegner 45 Credits. Die Händlerin im Handelszentrum verkauft alle 30 Sekunden eine Platte für 30 Credits, sofern Strom und Vorrat reichen.
+
 ### Rohstoffe und Höhlen
+
+Rund um die Landestelle findest du 36 Vorkommen. Jede Höhle enthält zwölf abbaubare Adern. An Bohrfeldern und in Kristallhainen liegen jeweils drei weitere Fundstellen.
 
 Auf jedem Planeten liegen zwei begehbare Höhlen. Öffne mit **M** die Karte, wähle einen der türkis markierten Eingänge und gehe direkt hinein. Mit **F** schaltest du das Licht ein, mit **Q** ortest du Erz. Nach dem Abbau weist dir die goldene Markierung den Weg zum Ausgang. Achte auch unter Tage auf Temperatur und Sauerstoff.
 

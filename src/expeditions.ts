@@ -1,3 +1,4 @@
+import { payout } from './economy.ts'
 import { ships, worlds } from './data.ts'
 import { surfaceOres } from './geology.ts'
 import { add, weight, type Game } from './state.ts'
@@ -72,7 +73,7 @@ export function survey(s: Game, site: Site) {
     add(s.cargo, site.resource, 2)
     reward = '+2 ' + site.resource + ' im Frachtraum'
   } else {
-    const credits = site.remote ? 25 : 12
+    const credits = payout(site.remote ? 25 : 12)
     s.credits += credits
     reward = '+' + credits + ' CR'
   }

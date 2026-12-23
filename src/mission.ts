@@ -1,3 +1,4 @@
+import { payout } from './economy.ts'
 import type { Stock } from './data.ts'
 
 export type Site = [number, number, string, ('person' | 'console' | 'crate' | 'flag' | 'pad')?]
@@ -49,6 +50,7 @@ export function chain(chapter: number, planet: number, name: string) {
     const m = { id, chapter, planet, chain: name, title, detail, credits, ...goal }
     if (goal.alliance || goal.part) m.credits += 32
     if (id === 'home') m.credits += 52
+    m.credits = payout(m.credits)
     if (m.at) m.target = 'op' + id
     if (m.battle) m.defeat = Array.from({ length: m.battle[2] }, (_, i) => id + 'unit' + i)
     return m

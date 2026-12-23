@@ -1,3 +1,4 @@
+import { salePrice } from './economy.ts'
 import { relief, forces } from './operations.ts'
 import { worlds, buildings, ships, prices, factions, recipes, research, type Stock } from './data.ts'
 import { story, chapters, endings, jobs, completed, finalStep, stationId } from './story.ts'
@@ -769,7 +770,7 @@ export class Interface {
       for (const k of new Set(goods)) {
         let n = k === 'Munition' || k === 'Zellen' ? 30 : 1,
           cr = (prices[k] || 110) * n,
-          sale = Math.floor(cr * 0.18)
+          sale = salePrice(cr)
         html += row(
           k + ' × ' + n + ' <small>Im Besitz ' + count(inv, k) + '</small>',
           (prices[k] || ores.includes(k)

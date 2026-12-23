@@ -162,6 +162,66 @@ test('Durchlauf aller Ziele mit echten Kontakten, Montagen, Bedingungen und Spei
   assert.ok(forces(s).includes('Sarun'))
   for (const w of worlds.values()) dispose(w.scene)
 })
+test('Drei Tore, vier Schlachten und begehbare Hallen auf Erebus', () => {
+  const s = Object.assign(fresh(), { p: 5, step: stepOf('gate') })
+  const w = new World(s, { ...settings, density: 0 })
+  const battle = engine(s, w)
+  for (const [id, count, open] of [
+    ['yard', 40, 1],
+    ['flank', 40, 1],
+    ['inner', 44, 2],
+    ['last', 48, 3],
+  ]) {
+    s.step = stepOf(id)
+    s.battle = {}
+    const [x, z] = story[s.step].battle
+    s.x = x
+    s.z = z + 17
+    battle.cam.position.set(x, 1.7, z + 17)
+    w.theatre.sync()
+    const a = w.theatre.assault
+    assert.ok(a.allies.length > 30)
+    assert.equal(a.foes.length, count)
+    assert.equal(w.enemies.filter((e) => e.mesh.userData.platoon).length, count)
+    const actors = [...a.foes, ...a.allies]
+    assert.equal(new Set(actors.map((q) => q.pos.toArray().join(','))).size, actors.length)
+    assert.ok(actors.every((q) => !w.solid(q.pos.x, q.pos.z, 0) && w.ground(q.pos.x, q.pos.z) === 0))
+    for (const [i, [gx, gz]] of [
+      [-192, 34],
+      [-222, -68],
+      [-222, -150],
+    ].entries()) {
+      assert.equal(w.solid(gx, gz, 0), i >= open)
+      assert.equal(w.clear(new Vector3(gx, 1.5, gz - 6), new Vector3(gx, 1.5, gz + 6)), i < open)
+      assert.ok(w.solid(gx + 10, gz, 0))
+    }
+    const alliesFired = new Set()
+    let hostile = 0
+    const shot = new Set()
+    battle.beam = () => hostile++
+    for (let i = 0; i < 62; i++) {
+      s.clock += 0.05
+      w.theatre.tick(0.05, (from) => {
+        const shooter = a.allies.find((q) => q.pos.x === from.x && q.pos.z === from.z)
+        alliesFired.add(shooter.id)
+      })
+      for (const e of a.foes) {
+        const prev = hostile
+        battle.ai(e, 0.05)
+        if (prev !== hostile) shot.add(e.id)
+      }
+    }
+    assert.ok(alliesFired.size > 30 && shot.size > 30, id + ' fired ' + alliesFired.size + ' / ' + shot.size)
+    assert.ok(a.foes.some((e) => e.hp < e.max))
+    assert.ok(a.allies.some((q) => q.mesh.userData.hp < 100))
+  }
+  for (const id of ['supply', 'guns', 'copy', 'codes', 'archive']) {
+    const [x, z] = story[stepOf(id)].at
+    for (let j = 0; j < 17; j++) assert.ok(!w.solid(x, z + j, 0), id + ' entrance ' + j)
+  }
+  dispose(w.scene)
+})
+
 test('Sicherung, Kampf, Gebietskontrolle und Allianzen am letzten Tor', () => {
   const s = Object.assign(fresh(), {
     p: 5,
@@ -192,10 +252,10 @@ test('Sicherung, Kampf, Gebietskontrolle und Allianzen am letzten Tor', () => {
   w = new World(save, { ...settings, density: 0 })
   assert.equal(w.enemies.find((q) => q.id === damaged.id).hp, damaged.hp)
   assert.ok(!w.solid(-192, 34, 0))
-  assert.ok(w.solid(-192, -4, 0))
-  assert.ok(w.solid(-192, -47, 0))
-  assert.ok(!w.solid(-225, 9, 0))
-  assert.ok(w.solid(-225, 0, 0))
+  assert.ok(w.solid(-222, -68, 0))
+  assert.ok(w.solid(-222, -150, 0))
+  assert.ok(!w.solid(-244, -12, 0))
+  assert.ok(w.solid(-244, -22, 0))
   // Combat after a reload uses the original firing, hit and AI methods.
   const battle = engine(save, w)
   battle.cam.position.set(-192, 1.7, 30)
@@ -285,7 +345,7 @@ test('Montageabbruch, dauerhafte Reparaturen, Schadensstufen und Wiederaufbau', 
   const credits = reloaded.credits
   for (let i = 0; i < 4; i++) home.interact()
   assert.equal(reloaded.aid[0], 3)
-  assert.equal(reloaded.credits, credits + 480)
+  assert.equal(reloaded.credits, credits + 1440)
   dispose(restored.scene)
 })
 test('Eskorte wartet bei Trennung und bleibt nach erneuter Annäherung erreichbar', () => {
@@ -314,7 +374,7 @@ test('Alle Schlussentscheidungen bleiben nach der Rückkehr einmalig', () => {
     assert.equal(story[s.step].id, 'home')
     assert.equal(s.ending, j)
     assert.equal(s.guns.includes(6), j === 2)
-    assert.equal(s.credits, cash + story[stepOf('archive')].credits + (j === 1 ? 1000 : 0))
+    assert.equal(s.credits, cash + story[stepOf('archive')].credits + (j === 1 ? 3000 : 0))
     const saved = validate(structuredClone(s))
     e.finish(j)
     assert.deepEqual(s, saved)

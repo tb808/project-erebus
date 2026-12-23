@@ -1,3 +1,8 @@
+import { district, streetLights } from './districts.ts'
+import { paving } from './paving.ts'
+import { Assault } from './assault.ts'
+import { fortress } from './fortress.ts'
+import { patina, clad, workshop } from './surfaces.ts'
 import * as T from 'three'
 import { blue, red, orange, white, gray, black, dark, Parts, nameplate, shuttle } from './models.ts'
 import { person, pose } from './characters.ts'
@@ -16,8 +21,23 @@ export function apparatus(kind = 'console', color = blue) {
     for (const i of [-1, 1]) b.box(orange, i * 0.51, 0.44, 0, 0.14, 0.9, 1.05)
   } else if (kind === 'flag') {
     b.tube(white, 0, 3, 0, 0.07, 6)
-    b.box(color, 1.2, 5, 0, 2.4, 1.45, 0.12)
-    b.glow(white, 0.6, 5, 0, 0.18, 1.45, 0.14)
+    b.ball(gray, 0, 6.04, 0, 0.14)
+    for (let i = 0; i < 22; i++) {
+      const x = 0.055 + i * 0.11,
+        z = Math.sin(x * 4) * 0.13
+      b.box(
+        i === 5 || i === 6 ? white : color,
+        x,
+        5 - 0.14 * x,
+        z,
+        0.135,
+        1.45,
+        0.044,
+        0,
+        -Math.cos(x * 4) * 0.48,
+        -0.135,
+      )
+    }
   } else if (kind === 'pad') {
     for (const i of [-1, 1])
       for (const j of [-1, 1]) {
@@ -48,10 +68,12 @@ export function hauler() {
 
 export class Theatre {
   world: World
+  assault?: Assault
   phase = -1
   aid = -1
   visuals: ((s: Game) => void)[] = []
   group = new T.Group()
+  finish = patina()
   actors: Point[] = []
   crew: Point[] = []
   guards: Point[] = []
@@ -139,14 +161,34 @@ export class Theatre {
       }
     }
     b.glow(white, 0, h - 0.36, 0, 0.3, 0.08, depth * 0.8)
-    const o = b.done()
+    workshop(b, width, depth, h, accent)
+    const o = clad(b.done(), this.finish)
     o.name = label
-    nameplate(o, label, accent, Math.min(width - 1, 9), 0.81, h - 0.56, depth / 2 + 0.32, false)
+    nameplate(
+      o,
+      label,
+      accent,
+      Math.min(width - 1, h > 7 ? 13 : 9),
+      h > 7 ? 1.38 : 0.81,
+      h > 7 ? h - 1.66 : h - 0.56,
+      depth / 2 + 0.86,
+      false,
+    )
     this.show(o, x, z, live)
   }
   flag(x: number, z: number, id: string) {
-    this.show(apparatus('flag', red), x, z, (s) => !completed(s, id))
-    this.show(apparatus('flag'), x, z, (s) => completed(s, id))
+    for (const captured of [false, true]) {
+      const flag = this.show(
+        apparatus('flag', captured ? blue : red),
+        x,
+        z,
+        (s) => completed(s, id) === captured,
+      )
+      this.routines.push((time) => {
+        if (flag.visible)
+          flag.rotation.y = 0.44 + 0.26 * Math.sin(1.6 * time + x) + 0.07 * Math.cos(time * 4.6)
+      })
+    }
     this.show(person(this.world.s.p, 2, true, blue), x - 1.6, z, (s) => completed(s, id))
   }
   service(id: string, label: string, x: number, z: number, when: (s: Game) => boolean) {
@@ -157,6 +199,7 @@ export class Theatre {
     const w = this.world,
       p = w.s.p,
       done = (id: string) => (s: Game) => completed(s, id)
+    district(this)
     if (!p) {
       const b = new Parts()
       for (const j of [-1, 1])
@@ -332,6 +375,23 @@ export class Theatre {
       }
       this.show(stack.done(), 115, -10, done('tooling'))
       this.show(apparatus('flag'), 100, -18, done('relay'))
+      streetLights(
+        this,
+        [
+          [88, 10],
+          [102, 10],
+          [88, -11],
+          [102, -11],
+          [88, 23],
+          [102, 23],
+        ],
+        'staking',
+      )
+      const square = paving(this, 95, 1, 58, 58, [
+        [95, 5, 46],
+        [94, 16, 51, Math.PI / 2],
+      ])
+      if (square) this.visuals.push((s) => (square.visible = completed(s, 'staking')))
       const dish = new Parts()
       for (let i = 1; i < 5; i++) dish.ring(blue, 0, i * 0.38, 0, i * 0.53, 0.08, Math.PI / 2, true)
       dish.tube(gray, 0, 1, 0, 0.16, 3)
@@ -351,53 +411,7 @@ export class Theatre {
     const w = this.world
     this.structure('Brückenkopf', -202, 51, 'forward')
     this.service('infirmary', 'Feldlazarett', -202, 56, (s) => completed(s, 'forward'))
-    const b = new Parts()
-    const wall = (x: number, z: number, a: number, d: number, h: number) => {
-      b.box(black, x, h * 0.5, z, a, h, d)
-      b.box(gray, x, h, z, a + 0.4, 0.6, d + 0.4)
-      b.glow(red, x, h - 1, z, a + 0.1, 0.24, d + 0.1)
-      w.block(x, z, a, d, h)
-    }
-    for (const j of [-1, 1]) {
-      wall(-192 + j * 53, -30, 3, 130, 12)
-      for (const [i, z] of [34, -4, -47].entries()) {
-        wall(-192 + j * 29, z, 48, 2, 8 + i * 2)
-        wall(-192 + j * 8, z, 6, 6, 14 + i * 2)
-      }
-      for (let k = 0; k < 5; k++) wall(-192 + j * 51, 31 - k * 30, 7, 7, 18 + k * 3)
-    }
-    wall(-192, -94, 106, 4, 16)
-    for (const [z, id] of [
-      [34, 'gate'],
-      [-4, 'guns'],
-      [-47, 'codes'],
-    ] as const) {
-      const slab = new Parts()
-      slab.box(dark, 0, 4, 0, 10, 8, 1)
-      for (let j = -3; j <= 3; j++) slab.glow(orange, j, 4, 0, 0.12, 7, 1.1)
-      this.show(slab.done(), -192, z, (s) => !completed(s, id))
-      w.block(-192, z, 10, 1, 8)
-      const block = w.blocks.at(-1)!
-      this.visuals.push((s) => (block.h = completed(s, id) ? -100 : 8))
-      this.flag(-188, z + 4, id)
-    }
-    for (const [x, z] of [
-      [-201, 29],
-      [-185, 26],
-      [-172, 13],
-      [-205, 11],
-      [-196, -12],
-      [-181, -24],
-      [-201, -36],
-      [-184, -51],
-      [-197, -64],
-    ]) {
-      b.box(gray, x, 0.74, z, 4.2, 1.48, 1.2)
-      b.box(black, x, 1.53, z, 4.5, 0.17, 1.33)
-      b.glow(orange, x, 1.31, z, 4.25, 0.08, 1.25)
-      w.block(x, z, 4.2, 1.2, 1.57)
-    }
-    this.show(b.done(), 0, 0)
+    fortress(this)
     const map = new Parts()
     map.tube(dark, 0, 0.6, 0, 2, 1.2)
     for (let j = 0; j < 6; j++) {
@@ -405,52 +419,31 @@ export class Theatre {
       map.ball(j === 5 ? orange : blue, Math.cos(a) * 1.6, 1.8, Math.sin(a) * 1.6, 0.16, 0.16, 0.16, true)
       map.beam(blue, [0, 2.35, 0], [Math.cos(a) * 1.6, 1.8, Math.sin(a) * 1.6], 0.028, true)
     }
-    const routes = this.show(map.done(), -192, -76, (s) => s.ending !== 0)
+    const routes = this.show(map.done(), -214, -203, (s) => s.ending !== 0)
     this.routines.push((t) => (routes.rotation.y = t * 0.25))
-    w.block(-192, -76, 3.6, 3.6, 1.2)
+    w.block(-214, -203, 3.6, 3.6, 1.2)
     const table = w.blocks.at(-1)!
     this.visuals.push((s) => (table.h = s.ending === 0 ? -100 : 1.2))
-    for (const x of [-225, -159]) {
-      for (const j of [-1, 1]) {
-        const device = new Parts()
-        if (x === -225) {
-          device.tube(gray, 0, 2, 0, 1.45, 4)
-          for (let k = 0; k < 5; k++) device.ring(blue, 0, 1 + k * 0.45, 0, 1.48, 0.08, Math.PI / 2, true)
-        } else {
-          device.box(black, 0, 1.7, 0, 2.6, 3.4, 1.7)
-          for (let k = 0; k < 8; k++) device.glow(k % 3 ? blue : orange, 0, 0.4 + k * 0.35, 0, 1.9, 0.14, 1.8)
-        }
-        this.show(device.done(), x + 6 * j, -28)
-        w.block(x + 6 * j, -28, 3, 3, 4)
-        for (let k = 0; k < 3; k++) this.show(apparatus('crate'), x + 6 * j, 9 + k * 1.5)
-      }
-    }
-    for (const [x, z, label, id] of [
-      [-225, 9, '01 · Versorgung', 'supply'],
-      [-159, 9, '02 · Batterie', 'guns'],
-      [-225, -32, '03 · Reaktor', 'copy'],
-      [-159, -32, '04 · Archiv', 'codes'],
-      [-192, -79, '05 · Kommando', 'archive'],
-    ] as const) {
-      this.structure(label, x, z, '', 23, 18, 8, red)
-      this.flag(x + 5, z + 11, id)
-      for (const j of [-1, 1]) this.show(apparatus('console', red), x + j * 7, z - 3)
-    }
-    this.service('oxygen', 'Luftverteiler', -222, 9, (s) => completed(s, 'supply'))
-    for (const x of [-217, -167]) {
+    for (const x of [-272, -191]) {
       const mast = new Parts()
       mast.tube(dark, 0, 16, 0, 6, 32)
       for (let i = 0; i < 7; i++) mast.ring(red, 0, 10 + i * 4, 0, 6.2, 0.28, Math.PI / 2, true)
-      this.show(mast.done(), x, -81, (s) => s.ending < 0)
+      for (let j = 0; j < 12; j++) {
+        const a = (j * Math.PI) / 6
+        mast.tube(gray, Math.sin(a) * 5.97, 16, Math.cos(a) * 5.97, 0.19, 32)
+      }
+      for (const y of [1, 7, 31]) mast.tube(gray, 0, y, 0, 6.28, 0.65, 0, 0, 6.28, 24)
+      mast.tube(black, 0, 32.4, 0, 5.48, 1)
+      this.show(clad(mast.done(), this.finish), x, -206, (s) => s.ending < 0)
       for (let j = 0; j < 3; j++) {
         const node = new Parts()
         node.tube(dark, 0, 10, 0, 6, 20)
         if (j > 0)
           for (let k = 0; k < 6; k++)
             node.ring(j === 1 ? orange : blue, 0, 12 + k * 3, 0, 6.2, 0.25, Math.PI / 2, true)
-        this.show(node.done(), x, -81, (s) => s.ending === j)
+        this.show(node.done(), x, -206, (s) => s.ending === j)
       }
-      w.block(x, -81, 12, 12, 34)
+      w.block(x, -206, 12, 12, 34)
     }
   }
   sync() {
@@ -462,8 +455,14 @@ export class Theatre {
     this.aid = s.aid[s.p]
     for (const update of this.visuals) update(s)
     for (const q of w.points) if (q.kind === 'salvage') q.mesh.visible = m.target === q.id
+    if (this.assault) {
+      dispose(this.assault.group)
+      w.enemies = w.enemies.filter((e) => !e.mesh.userData.platoon)
+      this.actors.push(...this.assault.foes)
+      this.assault = undefined
+    }
     for (const q of this.actors) dispose(q.mesh)
-    w.points = w.points.filter((q) => !this.actors.includes(q))
+    w.points = w.points.filter((q) => !q.mesh.userData.platoon && !this.actors.includes(q))
     this.actors = []
     this.crew = []
     this.guards = []
@@ -488,6 +487,12 @@ export class Theatre {
           ),
         )
       }
+    }
+    if (m.chapter === 6 && m.battle && m.battle[2] > 30) {
+      this.assault = new Assault(w)
+      this.guards = this.assault.allies
+      this.actors.push(...this.guards)
+      return
     }
     if (m.battle) {
       const [x, z, n] = m.battle
@@ -589,6 +594,7 @@ export class Theatre {
           pose(mesh, s.clock, moving ? Math.sin(s.clock * 10 + i) * 0.45 : 0)
       })
     }
+    if (this.assault) return this.assault.tick(dt, beam)
     for (const [i, q] of this.guards.entries()) {
       const pos = q.pos,
         u = q.mesh.userData

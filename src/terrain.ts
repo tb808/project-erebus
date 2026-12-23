@@ -121,6 +121,7 @@ export function height(x: number, z: number, p: number) {
     y = mix(0, y, smooth(pad, 0, 24))
   }
   const field = fieldDistance(p, x, z)
+  if (p === 5 && field <= 0) return 0
   if (field < 20) y = mix(0, y, smooth(field, 0, 20))
   const site = nearbySite(x, z, p)
   if (site) {
@@ -131,7 +132,8 @@ export function height(x: number, z: number, p: number) {
     const d2 = (x - t.x) ** 2 + (z - t.z) ** 2
     if (d2 < (t.radius + 44) ** 2) {
       const blend = 36 + 16 * (noise(x * 0.037, z * 0.037) - 0.5)
-      return mix(t.y, y, smooth(Math.sqrt(d2), t.radius, t.radius + blend))
+      const settlement = mix(t.y, y, smooth(Math.sqrt(d2), t.radius, t.radius + blend))
+      return p === 5 ? mix(0, settlement, smooth(field, 0, 12)) : settlement
     }
   }
   const cave = nearCave(p, x, z, 16)
@@ -140,7 +142,7 @@ export function height(x: number, z: number, p: number) {
     const edge = Math.max(Math.abs(x - cave.x) - 16, -d, d - cave.length - 6)
     return mix(floorAt(cave, d), y, smooth(edge, 0, 16))
   }
-  return y
+  return p === 5 ? mix(0, y, smooth(field, 0, 12)) : y
 }
 function surface(p: number) {
   const ice = p === 3,
@@ -248,8 +250,12 @@ function grit(random: () => number) {
     a = new Uint8Array(size * size * 4)
   for (let i = 0; i < a.length; i += 4) {
     const k = i / 4
-    const v = 153 + random() * 75 + noise((k % 256) / 5, Math.floor(k / 256) / 5) * 26
-    a.set([v, v, v, 255], i)
+    const u = k % 256,
+      v = Math.floor(k / 256)
+    const grit = random()
+    const stone = noise(u / 3, v / 3)
+    const shade = Math.min(255, 110 + grit * 79 + stone * 44 + noise(u / 15, v / 15) * 42)
+    a.set([shade, shade, shade, 255], i)
   }
   const t = new T.DataTexture(a, size, size)
   t.wrapS = t.wrapT = T.RepeatWrapping
@@ -320,7 +326,26 @@ export function* terrain(
   const size = 108,
     extent = landLimit / size
   tex.repeat.set(22, 22)
-  const material = new T.MeshStandardMaterial({ map: tex, vertexColors: true, roughness: 1 })
+  tex.anisotropy = 4
+  const material = new T.MeshStandardMaterial({
+    map: tex,
+    bumpMap: tex,
+    bumpScale: p === 3 ? 0.012 : 0.032,
+    vertexColors: true,
+    roughness: p === 3 ? 0.68 : 0.96,
+  })
+  // A second rotated sampling scale masks repeated tiles on exposed slopes.
+  material.onBeforeCompile = (shader) => {
+    shader.fragmentShader = shader.fragmentShader.replace(
+      '#include <map_fragment>',
+      `
+      #include <map_fragment>
+      vec2 patchUV=mat2(.144,.092,-.092,.144)*vMapUv;
+      float mineral=texture2D(map,patchUV).r;
+      diffuseColor.rgb*=mix(vec3(.58,.55,.51),vec3(1.26,1.25,1.24),smoothstep(.50,.94,mineral));
+    `,
+    )
+  }
   const soil = new T.Color(w.soil),
     stone = new T.Color(w.stone),
     snow = new T.Color(0xe4eeff)
@@ -387,6 +412,14 @@ export function* terrain(
       }
       g.setAttribute('color', new T.BufferAttribute(colors, 3))
       g.computeVertexNormals()
+      for (let i = 0; i < a.count; i++) {
+        const steep = 1 - g.attributes.normal.getY(i)
+        if (steep < 0.038) continue
+        c.fromArray(colors, 3 * i).lerp(stone, Math.min(0.84, steep * 2.7))
+        if (p === 1 || p === 4) c.multiplyScalar(0.8 + 0.19 * Math.sin(a.getY(i) * 2.3))
+        c.toArray(colors, i * 3)
+      }
+
       const ground = new T.Mesh(g, material)
       ground.position.set(cx, 0, cz)
       ground.receiveShadow = true
@@ -552,12 +585,18 @@ export function* terrain(
   const tower = new Parts()
   tower.box(0x38344f, 0, 0, 0, 0.96, 1, 0.96)
   tower.box(0x262740, 0, 0.51, 0, 0.68, 0.09, 0.68)
+  tower.box(0x444054, 0.06, 0.57, 0, 0.41, 0.07, 0.49)
+  tower.box(0x15172a, 0.14, 0.65, 0.1, 0.034, 0.19, 0.033)
+  tower.box(0xfd7655, 0.14, 0.75, 0.1, 0.046, 0.008, 0.046)
   for (const s of [-1, 1]) {
     tower.box(0x9876b4, 0.46 * s, -0.04, 0.46 * s, 0.12, 0.95, 0.12)
     tower.box(0x73eaeb, 0.48 * s, 0.08, 0.5 * s, 0.045, 0.63, 0.05)
     for (let i = 0; i < 7; i++) {
       const y = i * 0.105 - 0.31
-      tower.box(i % 3 ? 0x15142c : 0x728cae, 0, y, s * 0.48, 0.82, 0.036, 0.024)
+      tower.box(0x15142c, 0, y, s * 0.48, 0.82, 0.046, 0.024)
+      const lights = i % 3 === 0 ? 0xffcf98 : 0x8691ae
+      tower.box(lights, 0.13 * ((i % 5) - 2), y, s * 0.496, 0.125, 0.021, 0.01)
+      tower.box(lights, s * 0.496, y, -0.13 * ((i % 5) - 2), 0.01, 0.021, 0.125)
       tower.box(i % 3 ? 0x15142c : 0x728cae, s * 0.48, y, 0, 0.024, 0.036, 0.82)
     }
   }

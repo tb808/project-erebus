@@ -58,7 +58,7 @@ test('Alle sechs Planeten haben eine ebene, freie Landefläche und einen begehba
         if (Math.abs(i) >= w / 2 - 2 || Math.abs(j) >= d / 2 - 2)
           assert.ok(!world.solid(x + i, z + j, deckLevel), name + ' Rundweg ' + i + ' / ' + j)
       }
-    assert.equal(world.points.filter((q) => q.kind === 'ore' && /^\dfield\d+$/.test(q.id)).length, 12, name)
+    assert.equal(world.points.filter((q) => q.kind === 'ore' && /^\dfield\d+$/.test(q.id)).length, 36, name)
     dispose(world.scene)
   }
 })

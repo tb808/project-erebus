@@ -1,3 +1,4 @@
+import { halls } from './citadel.ts'
 import { chain, guards } from './mission.ts'
 const steel = chain(5, 4, 'Eine Handbreit Basalt')
 const host = chain(5, 4, 'Die freie Werft')
@@ -189,7 +190,7 @@ export const front = [
     'Lande und suche den Beobachtungspunkt westlich des Landeplatzes. Vermesse die drei Ringe.',
     {
       traces: [
-        [-144, 25, 'Ostbastion', 'Keine Öffnung im Ostwall. Dahinter liegt das Waffenhaus.'],
+        [-144, 42, 'Ostbastion', 'Keine Öffnung im Ostwall. Dahinter liegt das Waffenhaus.'],
         [-177, 43, 'Abfluss', 'Das Kühlrohr kreuzt den südlichen Kontrollpunkt.'],
       ],
       at: [-155, 47, 'Vermessungsoptik'],
@@ -266,14 +267,14 @@ export const front = [
     'yard',
     'Nimm den äusseren Hof',
     'Rücke mit der Allianz durch das Tor vor. Schalte die Wachen zwischen den Depots aus.',
-    { battle: [-192, 21, 8] },
+    { battle: [-192, 4, 40] },
   ),
   wall(
     'supply',
     'Besetze die Versorgungshalle',
     'Gehe durch das südliche Schott ins westliche Depot. Stelle die Luftversorgung auf das Lager um.',
     {
-      at: [-225, 9, 'Luftverteiler'],
+      at: [halls.supply[0], halls.supply[1], 'Luftverteiler'],
       fit: 'pipe',
       speech: 'Die Druckanzeigen werden grün. Über die offene Leitung hört man Voss Befehle geben.',
     },
@@ -282,14 +283,14 @@ export const front = [
     'flank',
     'Breche die Ostwache',
     'Die Geschütze am zweiten Ring drehen sich zur Flotte. Sichere die Feuerleitung.',
-    { battle: [-166, 21, 6] },
+    { battle: [-127, -18, 40] },
   ),
   wall(
     'guns',
     'Deaktiviere die Geschütze',
     'Öffne den Sicherungskasten im östlichen Waffenhaus und ziehe die Zündspule.',
     {
-      at: [-159, 9, 'Feuerleitung'],
+      at: [halls.guns[0], halls.guns[1], 'Feuerleitung'],
       fit: 'coil',
       speech: 'Die Geschütze sinken. Im Westen fährt das zweite Schott hoch.',
     },
@@ -297,15 +298,15 @@ export const front = [
   wall(
     'inner',
     'Erobere den inneren Ring',
-    'Durchquere den mittleren Kontrollpunkt. Halte die Kreuzung zwischen Reaktor und Archiv.',
-    { battle: [-192, -17, 9] },
+    'Durchquere das Industrieschott im Nordwesten. Halte die Kreuzung zwischen Reaktor und Archiv.',
+    { battle: [-222, -108, 44] },
   ),
   wall(
     'copy',
     'Überbrücke die Notabschaltung',
     'Ein Energiekern aus der Krypta hält die zivilen Routen offen, wenn der Reaktor fällt. Setze ihn in der Westhalle ein.',
     {
-      at: [-225, -32, 'Zivilnetz'],
+      at: [halls.copy[0], halls.copy[1], 'Zivilnetz'],
       cost: { Energiekern: 1 },
       speech: 'Die erste Fähre meldet freie Fahrt. Noch fehlt die Freigabe für die äusseren Kolonien.',
     },
@@ -315,7 +316,7 @@ export const front = [
     'Übernimm das Zugangsarchiv',
     'Schalte in der östlichen Halle die Verriegelung der Zentrale ab.',
     {
-      at: [-159, -32, 'Schlüsselarchiv'],
+      at: [halls.codes[0], halls.codes[1], 'Schlüsselarchiv'],
       fit: 'board',
       speech:
         'Der letzte Ring öffnet sich. Auf allen Kanälen funkt Voss denselben Befehl. Niemand antwortet.',
@@ -325,14 +326,14 @@ export const front = [
     'last',
     'Sichere den Kommandovorplatz',
     'Die Leibwache verteidigt den Eingang zur Kommandozentrale. Führe deine Einheiten durch den letzten Kontrollpunkt.',
-    { battle: [-192, -57, 10] },
+    { battle: [-222, -177, 48] },
   ),
   vault(
     'vossFinal',
     'Konfrontiere Voss in der Zentrale',
     'Betritt die Kommandohalle im Norden. Entscheide, wer über Voss richten wird.',
     {
-      at: [-195, -78, 'Admiral Voss', 'person'],
+      at: [halls.archive[0] - 3, halls.archive[1] + 1, 'Admiral Voss', 'person'],
       speech:
         'Du stehst jetzt an meinem Platz. Wenn zwei Schiffe um das letzte Fenster bitten, welchem verweigerst du die Fahrt?',
       options: ['Öffentliches Tribunal', 'Übergabe an die Koalition'],
@@ -343,7 +344,7 @@ export const front = [
     'Entscheide über EREBUS',
     'Der Hauptschalter verbindet alle Handelsrouten. Wähle das künftige Verfahren.',
     {
-      at: [-192, -82, 'Leitstand EREBUS'],
+      at: [halls.archive[0], halls.archive[1] - 3, 'Leitstand EREBUS'],
       fit: 'crystal',
       speech: 'Die zivilen Kanäle stehen. Wer soll die Sprungfenster verwalten?',
       options: [

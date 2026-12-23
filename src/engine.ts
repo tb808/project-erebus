@@ -1,3 +1,5 @@
+import { rewards } from './economy.ts'
+import { gates } from './citadel.ts'
 import * as T from 'three'
 import { World, V, dispose, type Point, type Enemy } from './world.ts'
 import {
@@ -896,7 +898,7 @@ export class Engine {
     }
     if (m.cost && !pay(s.inv, m.cost)) return
     if (m.options) s.decisions[m.id] = choice
-    if (m.id === 'sarun' && choice === 2) s.credits += 600
+    if (m.id === 'sarun' && choice === 2) s.credits += rewards.neutrality
     if (m.id === 'upgrade') s.hull = maxHull(s)
     if (m.target === 'site' && !s.logs.includes(s.p + 'site')) s.logs.push(s.p + 'site')
     this.next()
@@ -911,7 +913,7 @@ export class Engine {
     const reward =
       done.part ??
       (done.id === 'sarun' && this.s.decisions.sarun === 2
-        ? 'Neutralität · +600 CR'
+        ? 'Neutralität · +' + rewards.neutrality + ' CR'
         : done.alliance
           ? 'Bündnis · ' + done.alliance
           : opened > 0
@@ -927,7 +929,7 @@ export class Engine {
     s.ending = j
     s.decisions.archive = j + 1
     for (let k = 0; k < 3; k++) s.rep[k] += j === k ? 65 : -15
-    if (j === 1) s.credits += 1000
+    if (j === 1) s.credits += rewards.trusteeship
     if (j === 2) {
       unlock(s, 6)
       this.refreshGun()
@@ -1006,10 +1008,10 @@ export class Engine {
           if (s.aid[s.p] >= 3) return this.notify('Versorgung gesichert · alle Teams im Einsatz')
           if (!pay(s.inv, { [key]: n })) return this.notify('Aufbauhilfe · benötigt ' + n + ' ' + key)
           s.aid[s.p]++
-          s.credits += 160
+          s.credits += rewards.relief
           this.world.theatre?.sync()
           this.ui.save()
-          return this.notify('Team versorgt · ' + s.aid[s.p] + '/3 · +160 CR')
+          return this.notify('Team versorgt · ' + s.aid[s.p] + '/3 · +' + rewards.relief + ' CR')
         }
         s.hp = s.oxygen = 100
         if (q.id === 'arsenal' || q.id === 'embassy')
@@ -1118,9 +1120,9 @@ export class Engine {
       case 'wreck':
         if (!s.logs.includes(s.p + 'wreck')) {
           s.logs.push(s.p + 'wreck')
-          s.credits += 45
+          s.credits += rewards.recorder
           add(s.inv, 'Munition', 45)
-          this.notify('Flugschreiber geborgen · +45 CR · +45 Schuss')
+          this.notify('Flugschreiber geborgen · +' + rewards.recorder + ' CR · +45 Schuss')
         } else this.notify('Wrack bereits geborgen')
         break
       case 'site':
@@ -1443,18 +1445,19 @@ export class Engine {
           (space ? (s.up.includes(2) ? 52 : 26) * (s.ship === 3 || s.ship === 6 ? 1.6 : 1) : power) *
           (crit ? 1.6 : 1)
         enemy.alert = 10
+        if (s.battle[enemy.id]) s.battle[enemy.id].hp = enemy.hp
         if (enemy.hp <= 0) {
           enemy.mesh.visible = false
           s.dead.push(enemy.id)
           delete s.battle[enemy.id]
           s.xp += 80
-          s.credits += 15
+          s.credits += rewards.enemy
           if (!space) add(s.inv, 'Munition', 15)
           if (enemy.kind === 'pirate') {
             s.rep[3] += 4
             s.rep[4] -= 3
           }
-          this.notify(enemy.name + ' · +15 CR · +80 XP')
+          this.notify(enemy.name + ' · +' + rewards.enemy + ' CR · +80 XP')
           this.checkObjective()
         }
       }
@@ -1480,6 +1483,14 @@ export class Engine {
   }
   ai(q: Enemy, dt: number) {
     if (q.hp <= 0) return
+    if (q.mesh.userData.platoon)
+      return this.world.theatre?.assault?.defend(
+        q,
+        this.cam.position,
+        dt,
+        (a, b, c) => this.beam(a, b, c),
+        (n) => this.damage(n),
+      )
     const m = story[this.s.step]
     if (
       this.holster &&
@@ -1876,8 +1887,14 @@ export class Engine {
     else if (space && q?.kind === 'dock' && storyNow.id === 'freight') title = 'E · An Meridian andocken'
     const cave = s.mode === 'land' && insideCave(s.p, s.x, s.z)
     if (s.tour >= 0) title = ships[s.tour][0] + ' · Besichtigung'
-    const hint =
-      s.tour >= 0
+    const assault = this.world.theatre?.assault
+    const hint = assault
+      ? 'Allianz ' +
+        assault.allies.filter((q) => q.mesh.userData.hp > 0).length +
+        ' · Garde ' +
+        assault.foes.filter((q) => q.hp > 0).length +
+        (assault.active ? ' · R Nachladen' : ' · Zur Front vorrücken')
+      : s.tour >= 0
         ? 'M Bordplan · E am Cockpit für Schiffsdaten · E an der Hecktür zum Ausstieg'
         : cave
           ? 'F Licht · Q Erz orten · 2 Multitool · E abbauen'
@@ -2075,6 +2092,10 @@ export class Engine {
         distanceLabel(d) +
         '<i></i></div>'
     }
+    // From the eastern halls the objective is behind a solid wall. Mark the
+    // open checkpoint first so the player can follow the road to the next ring.
+    const checkpoint = assault && gates.find(([, z]) => s.z > z + 4 && assault.center.z < z)
+    if (checkpoint) mark(new V(checkpoint[0], 3, checkpoint[1]), checkpoint[3], '#ffcb70', true)
     const ordered = points
       .filter(
         (p) =>
@@ -2092,6 +2113,7 @@ export class Engine {
     for (const p of ordered) {
       const d = this.cam.position.distanceTo(p.pos),
         pin = p.id === target
+      if (p.mesh.userData.platoon && (checkpoint || (!pin && d > 3.5))) continue
       if (space && !pin && obscured(this.cam.position, p.pos)) continue
       if (cave && !pin && p.cave !== cave.id && p.id !== cave.id) continue
       const ore = p.kind === 'ore' && d < 7

@@ -171,17 +171,17 @@ const reels: Record<string, Shot[]> = {
     [
       'Flottenkanal',
       'Alle Verbände aus dem Sprung. Schilde nach vorn.',
-      [-219, 24, 65],
-      [-181, 20, 46],
-      [-192, 14, -14],
+      [-302, 125, 117],
+      [-220, 85, 90],
+      [-203, 31, -42],
       'fleet',
     ],
     [
       'Juna',
       'Drei Sperrringe. Sieh dir diese Anlage an. Dort oben entscheiden sie, wer morgen noch Luft bekommt.',
-      [-162, 18, 30],
-      [-183, 10, 35],
-      [-192, 12, -68],
+      [-125, 44, 73],
+      [-178, 22, 61],
+      [-192, 21, 14],
       'fleet',
     ],
     [
@@ -304,7 +304,8 @@ export class Cinema {
     cam.fov = 56
     cam.updateProjectionMatrix()
     this.world.update(cam.position, dt)
-    if (this.world.scene.fog instanceof T.FogExp2) this.world.scene.fog.density = 0.004
+    if (this.world.scene.fog instanceof T.FogExp2)
+      this.world.scene.fog.density = act === 'fleet' ? 0.0027 : 0.004
     return false
   }
 }

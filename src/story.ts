@@ -1,3 +1,4 @@
+import { payout, rewards } from './economy.ts'
 import type { Game } from './state.ts'
 import { aether } from './aether.ts'
 import { coalition } from './coalition.ts'
@@ -73,7 +74,9 @@ export const endings = [
   ],
   [
     'Treuhand',
-    'Die zivilen Lotsen übernehmen die Zentrale. Der erste Frachter bringt Medikamente und 1 000 CR Bergelohn.',
+    'Die zivilen Lotsen übernehmen die Zentrale. Der erste Frachter bringt Medikamente und ' +
+      rewards.trusteeship +
+      ' CR Bergelohn.',
   ],
   [
     'Sechs Schlüssel',
@@ -81,28 +84,28 @@ export const endings = [
   ],
 ]
 export const jobs: [string, number, string, number, number][] = [
-  ['Letzte Fracht', 0, 'Berge Livs Flugschreiber aus dem Wrack westlich der Station.', 150, 0],
+  ['Letzte Fracht', 0, 'Berge Livs Flugschreiber aus dem Wrack westlich der Station.', payout(150), 0],
   [
     'Sand im Getriebe',
     1,
     'Finde mit M ein Frachtwrack auf Varkon. Schalte den Plünderer dort aus und sichere mit E am Signal die Fracht. Q markiert Signale im Umkreis von 180 m.',
-    240,
+    payout(240),
     3,
   ],
   [
     'Nimas Saatgut',
     2,
     'Nimm Fasern von Nyxis mit. Baue auf Aether eine Lagerhalle und ein Gewächshaus. Lass bei aktiver Stromversorgung 2 Heilkraut im Lager wachsen. Alle 30 Sekunden gibt es Nachschub. Personal stellst du unter Basis ein.',
-    190,
+    payout(190),
     2,
   ],
-  ['Kühlkette', 3, 'Liefere zwei Kryokristalle beim Händler auf Aether ab.', 320, 5],
-  ['Glut der Tiefe', 4, 'Verkaufe drei Thermalkristalle an Helix über das Journal.', 440, 1],
+  ['Kühlkette', 3, 'Liefere zwei Kryokristalle beim Händler auf Aether ab.', payout(320), 5],
+  ['Glut der Tiefe', 4, 'Verkaufe drei Thermalkristalle an Helix über das Journal.', payout(440), 1],
   [
     'Ein Licht für Liv',
     5,
     'Berge in den Höhlen von Erebus-6 einen Energiekern und lagere ihn über Schiff → Frachtraum ein. Übergib ihn Liv beim Wohnplatz auf Aether über das Journal. Sie baut damit eine zivile Funkstation.',
-    500,
+    payout(500),
     0,
   ],
 ]

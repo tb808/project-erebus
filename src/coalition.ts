@@ -1,3 +1,4 @@
+import { rewards } from './economy.ts'
 import { chain, guards } from './mission.ts'
 const dust = chain(2, 1, 'Unter dem Salz')
 const cover = chain(2, 1, 'Schicht ohne Namen')
@@ -148,7 +149,7 @@ export const coalition = [
     {
       target: 'sarun',
       alliance: 'Sarun',
-      options: ['Selbstverwaltung und Beistand', 'Nur Durchflug und 600 CR'],
+      options: ['Selbstverwaltung und Beistand', 'Nur Durchflug und ' + rewards.neutrality + ' CR'],
       speech:
         'Ihr braucht Titan. Wir brauchen die Gewissheit, dass wir morgen noch darüber verfügen. Was setzt du unter den Vertrag?',
       gift: { Filter: 1, Sauerstoff: 2 },

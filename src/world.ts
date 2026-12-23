@@ -229,13 +229,18 @@ export class World {
     }
     for (const r of this.obstacles((a.x + b.x) / 2, (a.z + b.z) / 2, Math.abs(dx) / 2, Math.abs(dz) / 2)) {
       if (Math.abs(r.x - a.x) > Math.abs(dx) + r.w || Math.abs(r.z - a.z) > Math.abs(dz) + r.d) continue
-      const t = clamp(((r.x - a.x) * dx + (r.z - a.z) * dz) / (dx * dx + dz * dz || 1), 0, 1)
-      const y = a.y + (b.y - a.y) * t
+      // Intersect the whole segment with the box, including the ends of long walls.
+      if (r.h <= 0) continue
+      const ax = (r.x - a.x - r.w) / (dx || 1e-12),
+        bx = (r.x - a.x + r.w) / (dx || 1e-12)
+      const az = (r.z - a.z - r.d) / (dz || 1e-12),
+        bz = (r.z - a.z + r.d) / (dz || 1e-12)
+      const dy = b.y - a.y || 1e-12,
+        ay = (r.base - a.y) / dy,
+        by = (r.base + r.h - a.y) / dy
       if (
-        y < r.base + r.h &&
-        y >= r.base &&
-        Math.abs(a.x + dx * t - r.x) < r.w &&
-        Math.abs(a.z + dz * t - r.z) < r.d
+        Math.max(0, Math.min(ax, bx), Math.min(az, bz), Math.min(ay, by)) <
+        Math.min(1, Math.max(ax, bx), Math.max(az, bz), Math.max(ay, by))
       )
         return false
     }
@@ -413,7 +418,9 @@ export class World {
     for (const [index, c] of caves[p].entries()) {
       const entrance = this.point(c.id, c.name, c.x, c.z, gallery(c), 'cave', index, c.y)
       entrance.mesh.name = c.name
-      for (const [j, ratio] of [0.32, 0.61, 0.84, 0.92].entries()) {
+      // Keep the first four IDs and sides for saves. Fill the gaps along both walls.
+      const depths = [0.32, 0.61, 0.84, 0.92, 0.12, 0.19, 0.49, 0.38, 0.64, 0.51, 0.74, 0.77]
+      for (const [j, ratio] of depths.entries()) {
         const depth = Math.round(c.length * ratio)
         const k = w.ore.indexOf(c.minerals[j % c.minerals.length])
         const x = centerAt(c, depth) + (j % 2 ? 1 : -1) * (widthAt(c, depth) - 1.52)
@@ -431,21 +438,24 @@ export class World {
       }
       yield
     }
-    // Scatter a small, guaranteed supply around the landing zone. Keep the centre clear.
+    // Preserve the original twelve placements and the RNG sequence used by weather.
     const common = surfaceOres[p]
-    for (let i = 0; i < 12; i++) {
+    const extra = rng(3741 + p)
+    for (let i = 0; i < 36; i++) {
+      const random = i < 12 ? rand : extra
       const k = w.ore.indexOf(common[i % common.length])
-      for (let attempt = 0; attempt < 60; attempt++) {
+      for (let attempt = 0; attempt < 240; attempt++) {
         // The southern sector can be completely taken up by the landing field.
         // Try the other sectors before giving up a guaranteed resource slot.
-        const sector = attempt < 12 ? i : (i + (attempt - 11) * 5) % 12
-        const angle = ((sector + rand() * 0.7) * Math.PI) / 6,
-          radius = 23 + rand() * 48
+        const sector = attempt < 12 ? i % 12 : (i + (attempt - 11) * 5) % 12
+        const angle = ((sector + random() * 0.7) * Math.PI) / 6,
+          radius = 23 + random() * (attempt < 60 ? 48 : 70)
         const x = Math.cos(angle) * radius,
           z = Math.sin(angle) * radius
         const y = this.ground(x, z)
         if (
           reservedForLanding(x, z, 1.5) ||
+          (i >= 12 && fieldDistance(p, x, z) < 4) ||
           this.solid(x, z, y, 1.1) ||
           y < waterLevel[p] + 0.5 ||
           inTown(x, z, p, 3) ||
@@ -794,7 +804,11 @@ export class World {
       this.point(id, name, x, z, beacon.clone(), 'survey', index)
       this.block(x, z, 1.1, 1.1, 1.7)
       this.outpost(site, wreck)
-      if (type === 'Bohrfeld' || type === 'Kristallhain') ore(site.sector, x + 10, z + 9, index)
+      if (type === 'Bohrfeld' || type === 'Kristallhain') {
+        ore(site.sector, x + 10, z + 9, index)
+        ore(site.sector + 'L', x - 10, z + 9, index)
+        ore(site.sector + 'S', x + 1, z + 14, index)
+      }
       if (type === 'Frachtwrack' || type === 'Bohrfeld')
         this.enemy(id + 'guard', 'pirate', x - 9, z + 6, 85 + 13 * p, 'Plünderer')
       else if (type === 'Steintor' || type === 'Aussenstation')
@@ -802,16 +816,38 @@ export class World {
       else if (type === 'Kristallhain' && (p === 2 || p === 4))
         this.enemy(id + 'guard', 'beast', x - 7, z + 9, 115, 'Revierjäger')
     }
-    // Small independent deposits between landmarks, with stable IDs for respawn.
+    // Count successful placements, not attempts. A rejected point in water or
+    // inside rock must not reduce the number of extra veins of that mineral.
+    const coordinate = () => (random() * 2 - 1) * (landLimit - 6)
+    const available = (x: number, z: number) => {
+      if (p === 5 && fieldDistance(p, x, z) < 4) return false
+      if (Math.max(Math.abs(x), Math.abs(z)) < 105 || nearCave(p, x, z, 5)) return false
+      const site = nearbySite(x, z, p)
+      if (site && Math.hypot(x - site.x, z - site.z) < 26) return false
+      const y = this.ground(x, z)
+      return !inTown(x, z, p, 2) && y > waterLevel[p] + 0.4 && !this.solid(x, z, y, 1)
+    }
+    const original: number[] = []
     for (let i = 0; i < 96; i++) {
       if (i % 24 === 0) yield
-      const x = (random() * 2 - 1) * (landLimit - 6),
-        z = (random() * 2 - 1) * (landLimit - 6)
-      if (Math.max(Math.abs(x), Math.abs(z)) < 105 || nearCave(p, x, z, 5)) continue
-      const site = nearbySite(x, z, p)
-      if (site && Math.hypot(x - site.x, z - site.z) < 26) continue
-      const y = this.ground(x, z)
-      if (!inTown(x, z, p, 2) && y > waterLevel[p] + 0.4 && !this.solid(x, z, y, 1)) ore(String(i), x, z, i)
+      const x = coordinate(),
+        z = coordinate()
+      if (!available(x, z)) continue
+      ore(String(i), x, z, i)
+      original.push(i)
+    }
+    for (const i of original) {
+      if (i % 12 === 0) yield
+      for (const suffix of ['A', 'B']) {
+        for (let attempt = 0; attempt < 100; attempt++) {
+          const x = coordinate(),
+            z = coordinate()
+          if (!available(x, z) || fieldDistance(p, x, z) < 4) continue
+          if (this.points.some((q) => (x - q.pos.x) ** 2 + (z - q.pos.z) ** 2 < 9 ** 2)) continue
+          ore(i + suffix, x, z, i)
+          break
+        }
+      }
     }
   }
   outpost(site: Site, wreck: T.Group) {

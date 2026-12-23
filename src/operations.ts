@@ -1,3 +1,4 @@
+import { citadelDistance } from './citadel.ts'
 import type { Game } from './state.ts'
 import { completed, story } from './story.ts'
 
@@ -66,9 +67,9 @@ const areas: Partial<Record<number, [number, number, number, number]>> = {
   0: [-110, -49, 30, 13],
   2: [-115, -36, 24, 12],
   4: [95, 6, 34, 38],
-  5: [-192, -18, 58, 84],
 }
 export function fieldDistance(p: number, x: number, z: number) {
+  if (p === 5) return citadelDistance(x, z)
   const area = areas[p]
   if (!area) return Infinity
   const [a, b, w, h] = area

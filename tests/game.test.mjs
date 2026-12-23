@@ -1,16 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {
-  fresh,
-  grid,
-  pay,
-  tickBase,
-  advance,
-  mag,
-  unlock,
-  limit,
-  settings,
-} from '../src/state.ts'
+import { fresh, grid, pay, tickBase, advance, mag, unlock, limit, settings } from '../src/state.ts'
 import { buildings, worlds, ships, weapons, prices } from '../src/data.ts'
 import { caves, centerAt, insideCave, caveOnly, surfaceOres, regrowth, oreYield } from '../src/geology.ts'
 import { stores } from '../src/meridian.ts'
@@ -20,7 +10,8 @@ import { KitMenu } from '../src/kit-menu.ts'
 import { World, dispose } from '../src/world.ts'
 import { validate } from '../src/save.ts'
 import { Engine } from '../src/engine.ts'
-import { finalStep, story, stepOf } from '../src/story.ts'
+import { salePrice } from '../src/economy.ts'
+import { finalStep, story, stepOf, jobs } from '../src/story.ts'
 import { environment, taskTarget } from '../src/campaign.ts'
 import { Box3, PerspectiveCamera, Vector3 } from 'three'
 
@@ -115,7 +106,7 @@ test('Module und Schiffe haben gültige Geometrie und freie Eingänge', () => {
   })
   assert.equal(new Set(lengths).size, ships.length)
 })
-import { expeditions, landLimit, mapPercent } from '../src/expeditions.ts'
+import { expeditions, landLimit, mapPercent, survey } from '../src/expeditions.ts'
 import { communities, cultures } from '../src/settlements.ts'
 import { residentName } from '../src/cities.ts'
 import { height, waterLevel } from '../src/terrain.ts'
@@ -258,6 +249,7 @@ test('Treffer, Sichtlinie, Munitionsverbrauch und Bossbelohnung', () => {
   e.shoot()
   assert.equal(s.step, stepOf('keeper'))
   assert.ok(s.dead.includes('warden'))
+  assert.equal(s.credits, 120 + 45 + story[stepOf('warden')].credits)
   assert.equal(boss.mesh.visible, false)
   dispose(world.scene)
 })
@@ -294,12 +286,38 @@ test('Strompriorität, Nacht, Batterie und Produktion', () => {
   }
   assert.equal(s.warehouse.Silizium, undefined)
 })
-test('Knappe Belohnungen und keine Höhlenmineralien im Handel oder in Expeditionsfunden', () => {
-  assert.equal(fresh().credits, 40)
+test('Dreifaches Startkapital, Missionsgeld, Verkäufe und Expeditionserträge', () => {
+  const s = fresh()
+  assert.equal(s.credits, 120)
+  assert.equal(advance(s), 66)
+  assert.equal(s.credits, 186)
+  assert.deepEqual(
+    jobs.map((job) => job[3]),
+    [450, 720, 570, 960, 1320, 1500],
+  )
+  assert.equal(prices.Eisen, 22)
+  assert.equal(salePrice(prices.Eisen), 9)
+  assert.equal(salePrice(prices.Platten), 33)
+  s.base = [2, 7, 10].map((id) => moduleAt(id))
+  s.staff = [1]
+  s.warehouse.Platten = 1
+  s.clock = 30
+  tickBase(s, 1)
+  assert.equal(s.credits, 216)
+  for (const remote of [false, true]) {
+    const site = expeditions.flat().find((q) => q?.type === 'Funkrelais' && q.remote === remote)
+    const amount = remote ? 75 : 36,
+      before = s.credits
+    assert.ok(survey(s, site).includes('+' + amount + ' CR'))
+    survey(s, site)
+    assert.equal(s.credits, before + amount)
+  }
   assert.equal(
     story.reduce((sum, m) => sum + m.credits, 0),
-    2916,
+    8748,
   )
+})
+test('Ertrag je Ader und exklusive Höhlenmineralien bleiben erhalten', () => {
   assert.equal(oreYield(false, 0), 1)
   assert.equal(oreYield(true, 0), 2)
   assert.ok(!Object.keys(prices).some(caveOnly))
@@ -440,7 +458,7 @@ test('Landegebiete, begehbare Module, Ressourcen und Ziele', () => {
       assert.equal(world.ground(x, z + 2), y)
       assert.ok(!world.solid(x, z + 2, y), q.name)
       const localOre = world.points.filter((a) => a.kind === 'ore' && a.pos.distanceTo(q.pos) < 20)
-      assert.equal(localOre.length, ['Kristallhain', 'Bohrfeld'].includes(q.name) ? 1 : 0)
+      assert.equal(localOre.length, ['Kristallhain', 'Bohrfeld'].includes(q.name) ? 3 : 0)
       Object.assign(s, { x, y, z: z + 2, waypoint: q.id, oxygen: 10 })
       assert.equal(e.near()?.id, q.id)
       e.interact()
@@ -485,7 +503,10 @@ test('Alle zwölf Höhlen sind begehbar, abgeschirmt und enthalten exklusive Roh
     })
     const ore = world.points.filter((q) => q.kind === 'ore')
     const surface = ore.filter((q) => !q.cave)
-    assert.ok(surface.length < 120 && surface.length > 40, worlds[p].name)
+    const previousCounts = [96, 107, 77, 96, 105, 84]
+    assert.equal(ore.length, 3 * previousCounts[p], worlds[p].name)
+    assert.equal(new Set(ore.map((q) => q.id)).size, ore.length)
+    assert.ok(surface.every((q) => !world.solid(q.pos.x, q.pos.z, q.pos.y) && q.pos.y > waterLevel[p]))
     assert.ok(surface.every((q) => !caveOnly(q.name)))
     assert.equal(sites.length, 2)
     assert.equal(world.points.filter((q) => q.kind === 'cave').length, 2)
@@ -509,7 +530,7 @@ test('Alle zwölf Höhlen sind begehbar, abgeschirmt und enthalten exklusive Roh
     }
     for (const c of sites) {
       const deposits = ore.filter((q) => q.cave === c.id)
-      assert.ok(deposits.length >= 2)
+      assert.equal(deposits.length, 12)
       assert.deepEqual(new Set(deposits.map((q) => q.name)), new Set(c.minerals))
       for (let d = -3; d <= c.length - 1; d += 0.5) {
         const x = centerAt(c, d),
