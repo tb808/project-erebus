@@ -114,7 +114,7 @@ export const weapons = [
   ['Echo ∞', 92, 0.21, 26, 1.5, 140, 0.004, 0],
 ] as const
 export const factions = [
-  'Frontier Alliance',
+  'Aegis-Koalition',
   'Helix Industries',
   'Orion Research Division',
   'Vanguard Authority',

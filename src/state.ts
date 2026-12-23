@@ -11,13 +11,21 @@ export const settings = {
   density: 80,
   fps: 60,
   particles: 1,
+  outside: 0,
 }
 export function fresh() {
   return {
-    v: 3,
+    v: 4,
+    decisions: {} as Record<string, number>,
+    seen: [] as string[],
+    trail: [] as { x: number; z: number }[],
+    crafted: [] as string[],
+    evidence: [] as string[],
+    battle: {} as Record<string, { x: number; z: number; hp: number }>,
+    aid: [0, 0, 0, 0, 0, 0],
     pact: 0,
     mode: 'land' as 'land' | 'space' | 'cabin' | 'station',
-    x: 0,
+    x: -10,
     z: 18,
     y: 0,
     yaw: 0,
@@ -97,9 +105,19 @@ export const mag = (s: Game) => magazineSize(s.gun, s.mods)
 export const ammo = (s: Game) => (s.gun >= 5 ? 'Zellen' : 'Munition')
 export function advance(s: Game) {
   if (s.step >= story.length - 1) return 0
-  const { credits: reward, gift, alliance } = story[s.step++]
+  const { credits: reward, gift, alliance, id } = story[s.step++]
+  s.trail = []
+  s.battle = {}
+  if (id === 'upgrade' && !s.up.includes(1)) {
+    s.up.push(1)
+    s.hull = maxHull(s)
+  }
+  if (id === 'sarun' && s.decisions.sarun === 1) {
+    add(s.inv, 'Titan', 3)
+    add(s.inv, 'Platten', 3)
+  }
   if (gift) for (const [k, n] of Object.entries(gift)) add(s.inv, k, n)
-  if (alliance) s.rep[5] += 10
+  if (alliance && (id !== 'sarun' || s.decisions.sarun === 1)) s.rep[5] += 10
   s.credits += reward
   s.xp += 150
   s.rep[0] += 2

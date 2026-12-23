@@ -1,0 +1,322 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { PerspectiveCamera, Vector3 } from 'three'
+import { fresh, settings, advance, add } from '../src/state.ts'
+import { Engine } from '../src/engine.ts'
+import { World, dispose } from '../src/world.ts'
+import { story, stepOf, access, finalStep } from '../src/story.ts'
+import { validate } from '../src/save.ts'
+import { follow, forces, escortReady } from '../src/operations.ts'
+import { Cinema, pendingFilm } from '../src/cinema.ts'
+import { taskTarget } from '../src/campaign.ts'
+import { placeShip, planets } from '../src/system.ts'
+
+function engine(s, world) {
+  return Object.assign(Object.create(Engine.prototype), {
+    s,
+    world,
+    cam: new PerspectiveCamera(),
+    speed: new Vector3(),
+    ui: { save() {} },
+    sound: { play() {} },
+    notify() {},
+    refreshGun() {},
+    beam() {},
+  })
+}
+function respond(e, n) {
+  for (let i = 0; i < 30 && e.encounter; i++) {
+    const a = e.encounter.assembly
+    if (a) {
+      a.move(a.target.x - a.x, a.target.y - a.y)
+      while (a.turn !== a.target.turn) e.encounter.key('KeyR')
+      e.updateAssembly(1, new Set(['KeyE']))
+    } else {
+      if (n) e.encounter.key('Digit' + n)
+      e.encounter.key('Space')
+    }
+  }
+  assert.ok(!e.encounter)
+}
+
+test('Durchlauf aller Ziele mit echten Kontakten, Montagen, Bedingungen und Speicherwechseln', () => {
+  const s = fresh(),
+    e = engine(s)
+  const worlds = new Map()
+  const errors = []
+  const films = []
+  for (const [index, m] of story.entries()) {
+    assert.equal(index, s.step, m.id)
+    assert.ok(s.step >= access[m.planet])
+    if (m.id === 'free') break
+    s.p = m.planet
+    s.mode = m.orbit ? 'space' : 'land'
+    const key = s.mode + s.p
+    if (!worlds.has(key)) worlds.set(key, new World(s, { ...settings, density: 15 }))
+    e.world = worlds.get(key)
+    const w = e.world
+    if (m.orbit) placeShip(s, planets[s.p])
+    w.update(e.cam.position, 0)
+    const id = pendingFilm(s)
+    if (id) {
+      const c = new Cinema(w, id)
+      films.push(id)
+      c.tick(0, e.cam, e.sound, {})
+      if (id === 'mara') c.skip = true
+      else {
+        c.tick(6.2, e.cam, e.sound, {})
+        c.tick(6.2, e.cam, e.sound, {})
+      }
+      assert.ok(c.tick(19, e.cam, e.sound, {}))
+      assert.equal(pendingFilm(s), '')
+      assert.equal(index, s.step)
+    }
+    assert.equal(e.checkObjective(), false, m.id)
+    if (m.traces)
+      for (const [x, z] of m.traces) {
+        s.x = x
+        s.z = z
+        s.y = w.ground(x, z)
+        e.pulse()
+        assert.ok(e.encounter, m.id)
+        respond(e, 0)
+      }
+    if (m.parley) {
+      s.x = m.parley[0]
+      s.z = m.parley[1]
+      s.y = w.ground(s.x, s.z)
+      e.holster = true
+      e.interact()
+      respond(e, 1)
+      assert.equal(s.decisions.pit, 1)
+    } else if (m.defeat) {
+      for (const id of m.defeat) {
+        const enemy = w.enemies.find((q) => q.id === id)
+        assert.ok(enemy, id)
+        if (m.battle && w.solid(enemy.pos.x, enemy.pos.z, enemy.pos.y)) errors.push(id + ' spawn blocked')
+        enemy.hp = 0
+        enemy.mesh.visible = false
+        s.dead.push(id)
+      }
+    } else if (m.build !== undefined)
+      s.base.push({ id: m.build, x: 21 + s.step * 7, z: 15, on: true, turn: 0 })
+    else if (m.craft) s.crafted.push(m.craft)
+    else if (m.scan) s.scans.push(s.p)
+    else if (m.collect) Object.assign(s.inv, m.collect)
+    else if (m.prepare) {
+      s.inv.Sauerstoff = 3
+      if (m.prepare > 1) s.tech.push(m.prepare - 2)
+    } else {
+      const q = w.points.find((q) => q.id === m.target)
+      assert.ok(q?.mesh.visible, m.id)
+      if (m.escort) {
+        const [x, z] = m.escort
+        s.x = x
+        s.z = z
+        assert.equal(escortReady(s), false)
+        for (let i = 0; i < 4000 && !escortReady(s); i++) {
+          const dx = q.pos.x - s.x,
+            dz = q.pos.z - s.z,
+            d = Math.hypot(dx, dz)
+          if (d > 0.2) {
+            s.x += (0.2 * dx) / d
+            s.z += (0.2 * dz) / d
+          }
+          follow(s, 0.05)
+          if (i === 42) assert.deepEqual(validate(structuredClone(s)), s)
+        }
+        assert.ok(escortReady(s), m.id)
+      }
+      let found = false
+      for (let r = 0; r <= 2.5 && !found; r += 0.5)
+        for (let i = 0; i < 12; i++) {
+          s.x = q.pos.x + Math.cos(i * 0.524) * r
+          s.z = q.pos.z + Math.sin(i * 0.524) * r
+          s.y = m.orbit ? q.pos.y : w.ground(s.x, s.z)
+          if ((m.orbit || !w.solid(s.x, s.z, s.y)) && e.near()?.id === q.id) {
+            found = true
+            break
+          }
+        }
+      assert.ok(found, m.id + ' unreachable')
+      if (m.cost) for (const [k, n] of Object.entries(m.cost)) add(s.inv, k, n)
+      assert.equal(taskTarget(s, w.points), q.id, m.id)
+      e.interact()
+      assert.ok(e.encounter, m.id)
+      if (m.answer) {
+        respond(e, m.answer === 1 ? 2 : 1)
+        assert.equal(s.step, index)
+        e.interact()
+      }
+      respond(e, m.answer ?? 1)
+    }
+    if (!m.target && !m.parley) assert.ok(e.checkObjective(), m.id)
+    assert.equal(s.step, index + 1, m.id)
+    assert.deepEqual(validate(JSON.parse(JSON.stringify(s))), s, m.id)
+  }
+  assert.deepEqual(errors, [])
+  assert.equal(films.length, 10)
+  assert.equal(s.ending, 0)
+  assert.equal(s.step, finalStep)
+  assert.equal(advance(s), 0)
+  assert.ok(forces(s).includes('Sarun'))
+  for (const w of worlds.values()) dispose(w.scene)
+})
+test('Sicherung, Kampf, Gebietskontrolle und Allianzen am letzten Tor', () => {
+  const s = Object.assign(fresh(), {
+    p: 5,
+    step: stepOf('gate'),
+    x: -192,
+    z: 37,
+    decisions: { liv: 1, inquiry: 1, sarun: 1, recruit: 2 },
+  })
+  let w = new World(s, { ...settings, density: 0 })
+  assert.ok(w.solid(-192, 34, 0))
+  const e = engine(s, w)
+  e.interact()
+  respond(e, 0)
+  assert.equal(s.step, stepOf('yard'))
+  assert.ok(!w.solid(-192, 34, 0))
+  s.z = 30
+  const team = w.theatre.guards
+  const first = team[0].pos.clone()
+  assert.ok(team.some((q) => q.name === 'Sarun') && team.some((q) => q.name === 'Liv'))
+  let shots = 0
+  for (let i = 0; i < 22; i++) w.theatre.tick(0.05, () => shots++)
+  assert.ok(shots > 0)
+  assert.ok(team[0].pos.distanceTo(first) > 0)
+  const save = validate(structuredClone(s))
+  const damaged = w.enemies.find((q) => q.id.startsWith('yardunit') && q.hp > 0 && q.hp < q.max)
+  assert.ok(damaged)
+  dispose(w.scene)
+  w = new World(save, { ...settings, density: 0 })
+  assert.equal(w.enemies.find((q) => q.id === damaged.id).hp, damaged.hp)
+  assert.ok(!w.solid(-192, 34, 0))
+  assert.ok(w.solid(-192, -4, 0))
+  assert.ok(w.solid(-192, -47, 0))
+  assert.ok(!w.solid(-225, 9, 0))
+  assert.ok(w.solid(-225, 0, 0))
+  // Combat after a reload uses the original firing, hit and AI methods.
+  const battle = engine(save, w)
+  battle.cam.position.set(-192, 1.7, 30)
+  battle.build = -1
+  battle.aim = true
+  const front = w.enemies.find((a) => a.id === 'yardunit2')
+  battle.cam.lookAt(front.pos.clone().add(new Vector3(0, 1.15, 0)))
+  const hp = front.hp
+  battle.shoot()
+  assert.ok(front.hp < hp)
+  assert.equal(save.mags[0], 11)
+  let incoming = 0
+  battle.beam = () => {
+    incoming++
+  }
+  front.cool = 0
+  battle.ai(front, 0.05)
+  assert.ok(incoming > 0)
+  assert.equal(save.step, stepOf('yard'))
+  s.decisions = { sarun: 2, inquiry: 2, liv: 2 }
+  assert.ok(!forces(s).some((n) => ['Sarun', 'Talwacht', 'Liv'].includes(n)))
+  dispose(w.scene)
+})
+test('Version 3 behält Fortschritt, Ausrüstung, Credits und Entscheidungen ohne zweite Belohnung', () => {
+  for (const [index, target] of [
+    [0, 'mara'],
+    [13, 'repair'],
+    [22, 'sarun'],
+    [27, 'lyr'],
+    [35, 'heat'],
+    [48, 'free'],
+  ]) {
+    const old = Object.assign(fresh(), { step: index, v: 3, pact: 2, credits: 234, ship: 1, fleet: [0, 1] })
+    for (const key of ['decisions', 'seen', 'trail', 'crafted', 'battle', 'aid']) delete old[key]
+    const s = validate(old)
+    assert.equal(story[s.step].id, target)
+    assert.equal(s.pact, 2)
+    assert.equal(s.credits, 234)
+    assert.equal(s.ship, 1)
+    assert.deepEqual(validate(structuredClone(s)), s)
+  }
+})
+
+test('Montageabbruch, dauerhafte Reparaturen, Schadensstufen und Wiederaufbau', () => {
+  const s = fresh()
+  s.step = stepOf('regulator')
+  s.inv.Elektronik = 1
+  const w = new World(s, { ...settings, density: 0 })
+  const e = engine(s, w)
+  const visible = (name) => w.scene.getObjectByName(name).visible
+  s.x = -14.6
+  s.z = 5
+  w.update(e.cam.position, 0)
+  assert.ok(visible('regulatorOffline') && !visible('regulatorOnline'))
+  e.interact()
+  while (e.encounter && !e.encounter.assembly) e.encounter.key('Space')
+  assert.ok(e.encounter.assembly)
+  e.closeEncounter()
+  assert.equal(s.inv.Elektronik, 1)
+  assert.equal(s.step, stepOf('regulator'))
+  e.interact()
+  respond(e, 0)
+  assert.ok(!s.inv.Elektronik && visible('regulatorOnline'))
+  assert.ok(visible('driveOffline') && visible('repairOffline'))
+  s.step = stepOf('breach')
+  w.theatre.sync()
+  assert.ok(visible('driveOnline') && visible('repairOffline'))
+  assert.ok(visible('damageroof') && visible('damagewater'))
+  s.step = stepOf('roof')
+  w.theatre.sync()
+  assert.ok(visible('damageroof') && !visible('damagewater'))
+  s.step = stepOf('air')
+  w.theatre.sync()
+  assert.ok(!visible('damageroof') && visible('Talwacht') && visible('repairOnline'))
+  dispose(w.scene)
+  s.step = finalStep
+  s.ending = 1
+  const reloaded = validate(structuredClone(s))
+  const restored = new World(reloaded, { ...settings, density: 0 })
+  assert.ok(!restored.scene.getObjectByName('damageroof').visible)
+  assert.ok(restored.scene.getObjectByName('repairOnline').visible)
+  assert.ok(restored.scene.getObjectByName('Talwacht').visible)
+  reloaded.x = 4
+  reloaded.z = 10
+  reloaded.inv.Platten = 6
+  const home = engine(reloaded, restored)
+  const credits = reloaded.credits
+  for (let i = 0; i < 4; i++) home.interact()
+  assert.equal(reloaded.aid[0], 3)
+  assert.equal(reloaded.credits, credits + 480)
+  dispose(restored.scene)
+})
+test('Eskorte wartet bei Trennung und bleibt nach erneuter Annäherung erreichbar', () => {
+  const s = fresh()
+  s.step = stepOf('convoy')
+  s.x = 170
+  s.z = -150
+  assert.equal(follow(s, 1), false)
+  assert.equal(taskTarget(s, []), 'escort0')
+  assert.ok(!escortReady(s))
+  const restored = validate(structuredClone(s))
+  restored.x = 38
+  restored.z = 5
+  assert.ok(follow(restored, 0.25))
+  assert.ok(restored.trail[0].x > 34)
+  assert.throws(() => validate({ ...restored, decisions: { sarun: 1 } }))
+  assert.throws(() => validate({ ...restored, trail: [{ x: Infinity, z: 0 }] }))
+})
+
+test('Alle Schlussentscheidungen bleiben nach der Rückkehr einmalig', () => {
+  for (const j of [0, 1, 2]) {
+    const s = Object.assign(fresh(), { p: 5, step: stepOf('archive') })
+    const e = engine(s, {})
+    const cash = s.credits
+    e.finish(j)
+    assert.equal(story[s.step].id, 'home')
+    assert.equal(s.ending, j)
+    assert.equal(s.guns.includes(6), j === 2)
+    assert.equal(s.credits, cash + story[stepOf('archive')].credits + (j === 1 ? 1000 : 0))
+    const saved = validate(structuredClone(s))
+    e.finish(j)
+    assert.deepEqual(s, saved)
+  }
+})

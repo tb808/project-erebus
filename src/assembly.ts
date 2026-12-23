@@ -7,11 +7,6 @@ function part(name: string, shape: Shape, x: number, y: number, turn: number): C
 }
 export const assemblies: Partial<Record<MissionId, Component[]>> = {
   toma: [part('Steuerplatine', 'board', 390, 106, 1)],
-  repair: [
-    part('Treibstoffpumpe', 'pump', 259, 144, 1),
-    part('Spannungsregler', 'board', 399, 79, 3),
-    part('Zündspule', 'coil', 534, 151, 2),
-  ],
   sefa: [part('O₂-Kupplung', 'pipe', 430, 137, 2)],
   miners: [part('Handrad', 'valve', 341, 118, 3)],
   serum: [part('Filterlinse', 'lens', 430, 95, 2)],
@@ -20,6 +15,10 @@ export const assemblies: Partial<Record<MissionId, Component[]>> = {
   copy: [part('Energiekern', 'crystal', 388, 122, 2)],
 }
 
+export function fitting(name: string, shape: Shape) {
+  const i = ['board', 'pipe', 'coil', 'crystal', 'pump', 'valve', 'lens'].indexOf(shape)
+  return [part(name, shape, 275 + i * 38, 75 + ((i * 43) % 96), 1 + (i % 3))]
+}
 const clamp = (value: number, min: number, max: number) => Math.max(min, Math.min(max, value))
 export class Assembly {
   parts: Component[]

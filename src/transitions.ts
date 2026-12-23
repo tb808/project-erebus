@@ -30,6 +30,10 @@ export function lookFrom(view: CameraView, at: Vector3, offset = new Vector3(), 
 
 export class SceneTransition {
   readonly reduced = matchMedia('(prefers-reduced-motion: reduce)').matches
+  skipped = false
+  skip() {
+    this.skipped = true
+  }
   rendering = false
   private motion?: { from: CameraView; to: CameraView; start: number; duration: number }
   private overlay: HTMLElement
@@ -62,6 +66,31 @@ export class SceneTransition {
 
   preparing() {
     this.overlay.dataset.phase = 'preparing'
+  }
+
+  // The exterior shot runs between the two fades. Its own camera renders
+  // directly, while simulation, combat and input remain suspended.
+  async exterior(draw: (progress: number) => void, caption: string) {
+    if (this.skipped) return
+    const duration = this.reduced ? 2400 : this.kind === 'dock' || this.kind === 'undock' ? 3350 : 4950
+    const door = this.overlay.querySelector<HTMLElement>('.transition-door')!
+    this.overlay.querySelector<HTMLElement>('.flight-caption')!.textContent = caption
+    try {
+      draw(0)
+      const start = await nextFrame()
+      this.overlay.dataset.phase = 'exterior'
+      let now = start
+      while (!this.skipped) {
+        const progress = Math.min(1, (now - start) / duration)
+        door.style.opacity = String(1 - MathUtils.smoothstep(Math.min(progress, 1 - progress), 0, 0.065))
+        draw(progress)
+        if (progress >= 1) break
+        now = await nextFrame()
+      }
+    } finally {
+      door.style.removeProperty('opacity')
+      this.preparing()
+    }
   }
 
   camera(camera: PerspectiveCamera, now: number) {

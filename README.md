@@ -8,19 +8,23 @@ Spiele die Alpha direkt im Browser. [Project Erebus auf GitHub Pages](https://tb
 
 Für die Offline-Version erstelle einen Build und öffne `dist/index.html` per Doppelklick in Chrome oder Edge mit aktiviertem WebGL 2. Die Datei enthält das Spiel, Bilder, Schriftarten und Lizenztexte. Du kannst sie einzeln kopieren und ohne Internet oder Node.js abspielen.
 
-Wähle **Neues Spiel** für die vollständige Kampagne. Du landest mit einer beschädigten Fähre auf Aether. Vor dir wartet Mara, die Sanitäterin. Gehe mit **WASD** zu ihr und sprich sie mit **E** an.
+Wähle **Neues Spiel**. Deine Schicht bei der Aegis-Koalition beginnt im Hangar auf Aether. Toma hat die beschädigte Kestrel vom Strom getrennt. Nach dem Kameraschwenk gehst du mit **WASD** nach rechts zu Mara und sprichst sie mit **E** an. **Leertaste** überspringt Kameraszenen.
 
-1. Richte ein Wohnmodul für Verletzte ein. Wähle mit **B** das Modul und **Platzieren**, drehe mit **R** und bestätige den blauen Umriss mit Linksklick. Am Wohnmodul füllt **E** Gesundheit und Sauerstoff auf.
-2. Hilf Liv am Wrack und Toma am Markt. Nutze **Q** für die Rohstoffsuche und **E** zum Abbauen. Dein Journal (**J**) zeigt den Auftrag, die Teile für die Fähre und die nächsten Schritte. Unter **Abgeschlossene Ziele** kannst du frühere Anleitungen nachlesen.
-3. Triff die Talwacht in Lindenhafen. Entschärfe die Lage im Banditenlager, befreie Enno und wähle mit Juna den Bonus für euer Bündnis. Lass in der Sonnenwerft die Pumpe abdichten. Baue Pumpe, Regler und Spule am Heck der Fähre ein.
-4. Sichere den Flugcode und packe zwei Sauerstoffflaschen ein. Steige mit **E** am Heck ein und starte am Cockpit. Im All öffnet **M** die Sternenkarte. Mit **Anflug** fliegt der Assistent, **Sprung** kürzt den Weg ab. Im Zielorbit landest du mit **E**.
-5. Die Geschichte öffnet nacheinander Varkon, Nyxis, Cryon, Ignaris und Erebus-6. Im freien Flug bleiben gesperrte Umlaufbahnen ausser Reichweite. Die Sternenkarte zeigt für jede Welt die Freischaltbedingung und die benötigte Ausrüstung. Alle freigeschalteten Ziele bleiben zugänglich.
+1. **Gestrandet** führt dich vom Hangar nach Lindenhafen und zur Sonnenwerft. Baue mit **B** eine Unterkunft, wähle **Platzieren**, drehe mit **R** und bestätige den blauen Umriss mit Linksklick. Baue Rohstoffe mit **2** und Linksklick ab. Am Notstromanschluss westlich des Markts kannst du deine Werkstatt nachts nutzen.
+2. **Unter Belagerung** beginnt mit einem Notruf. Halte das Südtor, rette die Verletzten und repariere die Wasserleitung und die Bushalle. Erst nach dem Angriff auf das Depot und der letzten Reparatur kannst du an der Heckrampe einsteigen und im Cockpit starten.
+3. **Die verlorene Kolonie** führt nach Varkon. Mit **M** wählst du im All das Ziel, mit **E** landest du. Scanne Spuren mit **Q**. Mit **H** kannst du die Waffe wegstecken und vor dem ersten Todesfall mit der Miliz verhandeln.
+4. **Ein zerbrechliches Bündnis** spielt auf Nyxis und im Orbit. Zur Bergung steuerst du die Signale manuell an. Löse den Schub und drücke innerhalb von 22 Metern bei weniger als 10 m/s **E**.
+5. **Der Verrat** beginnt am Horchposten auf Cryon und führt zurück zu vertrauten Gesichtern auf Aether.
+6. **Vorbereitung auf den Krieg** gibt dir einen Flottenhof auf Ignaris. Bring Materialien zu den Fundamenten, bestücke die Maschinen und rüste deine Einheit aus.
+7. **Der letzte Planet** führt durch drei Sperrringe auf Erebus-6. Die Halleneingänge liegen im Süden. Nach der Entscheidung an der Konsole kehrst du nach Aether zurück. Im freien Spiel findest du die Aufbauhilfe an jedem Landeplatz.
+
+Begleiter folgen deiner Spur. Wenn du sie verlierst, führt die goldene Markierung zur Gruppe zurück. Warte am Ziel, bis alle angekommen sind, und interagiere mit **E**. **J** zeigt Kapitel, Missionskette, Spuren, Entscheidungen und Verbündete.
 
 Das nächste Hauptziel erscheint automatisch im Spiel. Das Journal bleibt zum Nachlesen verfügbar. Gespräche erscheinen unten als Untertitel. Mit **Leertaste** liest du weiter und mit der **Rücktaste** gehst du eine Zeile zurück. Auf der ersten Zeile brichst du damit ab. Wähle Antworten mit **1–3** aus und bestätige mit der Leertaste. Währenddessen pausieren Gegner und Sauerstoffverbrauch.
 
 Bei der Montage bewegst du das Bauteil mit der **Maus** oder **WASD** in die goldene Fassung. Richte die Pfeile mit **R** aus und halte **E** oder die linke Maustaste zum Verriegeln. Die Rücktaste bricht die Montage ab. Erst wenn alle Teile sitzen, wird das Material verbraucht.
 
-Spielstände der vorigen Kampagne mit 31 Zielen setzen beim gleichen Auftrag fort. Bereits übersprungene Abschnitte werden nicht nachgeholt. Spielstände der ersten Version werden dem passenden Kapitel zugeordnet. Für die vollständige Handlung kannst du den bisherigen Spielstand zuerst auf einem manuellen Platz sichern und dann ein neues Spiel beginnen.
+Spielstände der Versionen 1 bis 3 werden beim Laden einer entsprechenden Etappe zugeordnet. Frühere Ziele gelten als erledigt. Für die vollständige Geschichte sichere deinen bisherigen Stand auf einem manuellen Platz und wähle **Neues Spiel**.
 
 ## Handelsstation Meridian
 
@@ -35,7 +39,9 @@ Wähle **Innen besichtigen** oder drücke **E** an der Heckrampe. Auch Schiffe a
 | Mistral | 34 × 14 m | Werkstatt, Waffenwerkstatt, Krankenstation |
 | Arche VII | 48 × 20 m | Werkstatt, Forschung, Waffenwerkstatt, Krankenstation, Navigation |
 
-Auf Planeten schweben diese vier Schiffe über dem Landeplatz. Drücke **E** am Bordlift, wähle mit **M** einen Raum auf dem Bordplan und benutze das Gerät mit **E**. Die Geräte deines aktiven Schiffs funktionieren unabhängig vom Stromnetz auf Aether. Werkstatt und Forschung verbrauchen Material aus dem Rucksack. Die Krankenstation heilt mit einem Heilkraut bis zu 50 Lebenspunkte. Waffenmods kosten Credits. Während der Besichtigung bleiben die Geräte ausgeschaltet.
+Auf allen sechs Planeten landen diese vier Schiffe auf einem 44 × 72 Meter grossen Feld südlich des kleinen Landeplatzes. Die gelbe Umrandung auf der Karte zeigt die reservierte Fläche. Drücke **E** an der Heckrampe, um einzusteigen. Falls deine Basis in einem älteren Spielstand auf Aether schon auf dem Feld steht, schwebt das Schiff über den Gebäuden und du steigst am bisherigen Bordlift ein.
+
+Wähle mit **M** einen Raum auf dem Bordplan und benutze das Gerät mit **E**. Die Geräte deines aktiven Schiffs funktionieren unabhängig vom Stromnetz auf Aether. Werkstatt und Forschung verbrauchen Material aus dem Rucksack. Die Krankenstation heilt mit einem Heilkraut bis zu 50 Lebenspunkte. Waffenmods kosten Credits. Während der Besichtigung bleiben die Geräte ausgeschaltet.
 
 **Kaufen** nimmt ein Modell in deine Flotte auf. Mit **Als aktives Schiff wählen** wechselst du dein Schiff in Hangar 01, sofern die Fracht hineinpasst. Nur dort kannst du abdocken.
 
@@ -54,6 +60,8 @@ Drücke im freien Flug **G** oder wähle **Meridian** auf der Sternenkarte. Mit 
 | I, J, M, B | Inventar, Journal, Karte, Bauen |
 | V | Rover mit aktiver Garage rufen oder verlassen |
 | WASD, Shift, G im All | Schub und Seitwärtsflug, Boost, Meridian anfliegen oder Flugassistent ausschalten |
+| C im All | Zwischen Cockpit und Aussenansicht wechseln. Die Auswahl bleibt gespeichert. |
+| Leertaste bei Flugmanövern | Start, Landung oder An- und Abdocken überspringen |
 | Esc oder P | Pause und weitere Menüs |
 
 Falls der Browser den Mauszeiger freigibt, klicke auf **Weiterspielen**. Im Pausenmenü kannst du zur Fähre zurückkehren. Bewegst du dich zu langsam, prüfe das Traggewicht. Für schwächere Rechner senke Auflösung und Vegetationsdichte und schalte Schatten aus.
@@ -114,9 +122,11 @@ Die Ortszeit steht oben rechts. Morgens gehen die Bewohner von zu Hause zur Arbe
 | Ignaris | Vulkanberge und Lavafelder mit Basaltübergängen | Schmiedebund | Glutjäger |
 | Erebus-6 | Terrassen, Kanäle und Hochhausruinen | Resonanz | Speicherwächter |
 
-Die Kampagne umfasst sieben Kapitel mit 48 Zielen, davon 16 vor dem ersten Abflug. Es gibt drei Schlussvarianten, sechs Nebenaufträge, sieben Waffen, vier Schiffvarianten und 15 Basismodule.
+Die Kampagne umfasst sieben Kapitel mit 120 Zielen, davon 38 vor dem ersten Abflug. Es gibt drei Schlussvarianten, sechs Nebenaufträge, sieben Waffen, acht Schiffe und 15 frei platzierbare Basismodule. Die Einsatzgebäude auf Ignaris und Erebus-6 haben feste Bauplätze.
 
-Die 3D-Welt nutzt stilisierte, prozedural erzeugte Geometrie. Die Abbildungen aus der PDF wurden nicht übernommen. Das generierte Titelbild ist eine Illustration. Der Flug zwischen den Planeten und Meridian ist durchgehend. Beim Landen, Andocken und Starten wechselt die Szene. Schiffe teilen sich ein Innenraumlayout. Der Rover ist ein schneller Fahrmodus. Mitarbeiter werden über die Basisverwaltung simuliert. Die NPCs haben einfache Verhaltensmuster. Ausgedehnte Städte, mehrere Landezonen pro Planet, komplexe Fraktionssimulation, weitere Fahrzeuge, frei kombinierbare Einzelwände, Leitern und mehrstöckige Konstruktionen gehören zum weiteren Ausbau.
+Der Flug zwischen den Planeten und Meridian ist durchgehend. Beim Start zeigt die Kamera von aussen, wie dein Schiff vom Landeplatz abhebt und das Fahrwerk einfährt. Bei der Landung siehst du den Anflug und das Aufsetzen. Diese Manöver und das An- und Abdocken auf Meridian laufen automatisch ab. Zwischen Orbit und Oberfläche wechselt die Szene.
+
+Die 3D-Welt nutzt stilisierte, prozedural erzeugte Geometrie. Die Abbildungen aus der PDF wurden nicht übernommen. Das generierte Titelbild ist eine Illustration. Der Rover ist ein schneller Fahrmodus. Mitarbeiter werden über die Basisverwaltung simuliert. Die NPCs haben einfache Verhaltensmuster. Ausgedehnte Städte, mehrere Landezonen pro Planet, komplexe Fraktionssimulation, weitere Fahrzeuge, frei kombinierbare Einzelwände, Leitern und mehrstöckige Konstruktionen gehören zum weiteren Ausbau.
 
 ## Entwicklung
 
@@ -138,4 +148,5 @@ Three.js übernimmt Darstellung und Strahlberechnungen. Die Spiellogik nutzt eig
 - **src/settlements.ts** legt Siedlungen und Lager an. **src/interiors.ts** richtet die Räume ein. **src/characters.ts** und **src/routines.ts** steuern Figuren, Berufe und Tagesabläufe.
 - **src/engine.ts** verbindet Eingaben, Bewegung, Kämpfe, Zielverfolgung und HUD.
 - **src/ui.ts**, **src/style.css**, **src/save.ts** und **src/audio.ts** enthalten Menüs, Speicherung und Audio.
-- **tests/game.test.mjs** prüft unter anderem Modellabmessungen, begehbare Eingänge und die Kampagne mit Node. Die Kampagnenprüfung simuliert einzelne Interaktionen und ersetzt keinen durchgängigen menschlichen Spieldurchlauf.
+- **src/mission.ts**, **src/aether.ts**, **src/coalition.ts** und **src/front.ts** definieren die Missionsketten. **src/operations.ts** und **src/theatre.ts** steuern Einsatzgruppen, Eskorte, interaktive Schauplätze und dauerhafte Veränderungen. **src/cinema.ts** inszeniert Kamerafahrten in der jeweiligen Spielwelt.
+- **tests/campaign.test.mjs** prüft die Reihenfolge aller Ziele, Interaktionen, Montage, Szenen, Begleiter, Gefechte und Speicherstände. Der Test setzt Reisepositionen, Material und einzelne Kampfresultate gezielt voraus. Die Spielzeit ist bislang nicht durch einen durchgehenden menschlichen Spieldurchlauf gemessen.

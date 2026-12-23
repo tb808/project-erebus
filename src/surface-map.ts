@@ -4,6 +4,7 @@ import { guards } from './story.ts'
 import { taskTarget } from './campaign.ts'
 import { caves } from './geology.ts'
 import { height, waterLevel } from './terrain.ts'
+import { apron, landing } from './landing.ts'
 import type { Interface } from './ui.ts'
 import type { Point, World } from './world.ts'
 import type { Rect } from './interiors.ts'
@@ -34,6 +35,11 @@ const icon = (kind: MapIcon) =>
   `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${shapes[kind]}"/></svg>`
 
 const localIcons: Readonly<Record<string, MapIcon>> = {
+  trace: 'search',
+  parley: 'contact',
+  operation: 'site',
+  service: 'shelter',
+  companion: 'contact',
   cave: 'cave',
   contact: 'contact',
   ship: 'ship',
@@ -66,7 +72,13 @@ export function surfaceMap(ui: Interface) {
   const distance = (q: Point) => Math.round(Math.hypot(s.x - q.pos.x, s.z - q.pos.z))
   const focus = taskTarget(s, world.points)
   const targets = world.points
-    .filter((q) => q.kind === 'survey' || (localIcons[q.kind] && (q.kind !== 'contact' || q.mesh.visible)))
+    .filter(
+      (q) =>
+        q.kind === 'survey' ||
+        (localIcons[q.kind] &&
+          (!['trace', 'parley', 'operation', 'contact', 'service', 'companion'].includes(q.kind) ||
+            q.mesh.visible)),
+    )
     .map((q) => {
       const symbol = q.kind === 'survey' ? surveyIcons[expeditions[s.p][q.index]!.type] : localIcons[q.kind]
       const done =
@@ -224,6 +236,7 @@ export function mountSurfaceMap(menu: HTMLElement, world: World) {
       }
     }
     for (const road of world.mapRoads) footprint(road, '#14202c')
+    if (!landing(world.s).occupied) footprint(apron, '#2a3942', '#f9bd63')
     for (const house of world.houses)
       footprint({ ...house, w: houseWidth, d: houseWidth }, '#b4c9ba', '#172632')
     for (const structure of world.mapStructures) footprint(structure, '#b7c8cb')

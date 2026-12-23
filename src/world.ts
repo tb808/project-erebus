@@ -17,6 +17,8 @@ import { planetMaterial, sunMaterial } from './orbit.ts'
 import { bazaar, stationHull } from './meridian.ts'
 import { cockpitWindow, outfit, buildDeck } from './outfitting.ts'
 import { decks } from './decks.ts'
+import { reservedForLanding } from './landing.ts'
+import { parkShip } from './landing-field.ts'
 import { planets, meridian, starRadius, arrival, locked } from './system.ts'
 import { buildings, worlds, ships } from './data.ts'
 import { daylight, localHour, storm, type Game, type settings } from './state.ts'
@@ -41,6 +43,8 @@ import { person, creature, pose, equipWorker, workerPose } from './characters.ts
 import { communities, cultures, district, inTown } from './settlements.ts'
 import { residentName, type Culture } from './cities.ts'
 import { terrain, skyDome, height, rng, clamp, waterLevel, type Terrain } from './terrain.ts'
+import { Theatre } from './theatre.ts'
+import { fieldDistance } from './operations.ts'
 export const V = T.Vector3
 export type Point = {
   id: string
@@ -85,7 +89,9 @@ export function dispose(obj: T.Object3D) {
   obj.removeFromParent()
 }
 export class World {
+  theatre?: Theatre
   scene = new T.Scene()
+  playerShip?: T.Group
   points: Point[] = []
   enemies: Enemy[] = []
   blocks: Block[] = []
@@ -128,6 +134,7 @@ export class World {
     else if (this.s.mode === 'space' || this.s.mode === 'station') yield* this.space()
     else if (this.s.mode === 'cabin') this.cabin()
     else yield* this.land()
+    if (this.s.mode === 'land' || this.s.mode === 'space') this.theatre = new Theatre(this)
   }
   static async prepare(s: Game, cfg: typeof settings, yieldTask: () => Promise<unknown>) {
     const world = new World(s, cfg, true)
@@ -239,6 +246,8 @@ export class World {
       this.s.p === 0 &&
       this.s.mode === 'land' &&
       Math.max(Math.abs(x), Math.abs(z)) <= landLimit - 4 &&
+      fieldDistance(0, x, z) > 5 &&
+      !reservedForLanding(x, z, 4) &&
       !inTown(x, z, 0, 4) &&
       !nearCave(0, x, z, 6) &&
       this.ground(x, z) > waterLevel[0] + 1 &&
@@ -324,7 +333,7 @@ export class World {
     })
   }
   private *land() {
-    const { p, base, ship } = this.s,
+    const { p, base } = this.s,
       w = worlds[p],
       rand = rng(947 + p)
     this.sky = skyDome(p)
@@ -336,42 +345,7 @@ export class World {
     this.sun.shadow.normalBias = 0.036
     this.sun.shadow.bias = -0.00023
     this.landscape = yield* terrain(this.scene, p, this.cfg.density, this.terrainBlock)
-    const shipObj = shuttle(ship, ship >= 4 ? 'flight' : 'land')
-    if (ship >= 4) {
-      // Hold above the landing site so the large footprint never deletes a base or blocks a mission.
-      const dz = 8 - decks[ship].bow
-      let y = 25
-      const { wing, bow } = decks[ship]
-      for (const obstacle of this.obstacles(-10, dz, wing, bow)) {
-        if (Math.abs(obstacle.x + 10) < wing + obstacle.w && Math.abs(obstacle.z - dz) < bow + obstacle.d)
-          y = Math.max(y, obstacle.base + obstacle.h + 3)
-      }
-      shipObj.position.set(-10, y, dz)
-      this.scene.add(shipObj)
-      const lift = new Parts()
-      const c = decks[ship].accent
-      lift.tube(dark, -10, 0.12, 8, 2.32, 0.24, 0, 0, 2.32, 32)
-      lift.ring(c, -10, 0.25, 8, 2.18, 0.055, Math.PI / 2, true)
-      for (const s of [-1, 1]) {
-        lift.box(gray, -10 + s * 1.65, 1.72, 8, 0.4, 3.44, 0.64)
-        lift.glow(c, -10 + s * 1.65, 1.75, 8.34, 0.12, 3.32, 0.08)
-        lift.glow(c, -10 + s * 1.45, (y + 1) / 2, 7, 0.055, y + 1, 0.055)
-      }
-      lift.box(dark, -10, 3.55, 8, 4.1, 0.71, 0.69)
-      this.scene.add(lift.done())
-      const pad = new T.Group()
-      nameplate(pad, 'Bordlift  /  ' + ships[ship][0], c, 3.9, 0.57, 3.55, 8.36, false)
-      pad.position.x = -10
-      this.scene.add(pad)
-      this.block(-10, 8, 3.8, 0.72, 3.9)
-    } else {
-      shipObj.position.set(-10, 0, 4)
-      this.scene.add(shipObj)
-      this.block(-10, 4, 7.2, 9.4, 3.4)
-      this.block(-10, -1.45, 2.43, ship === 1 ? 3.8 : 2.13, 2.3, 0)
-      if (ship === 2) for (const side of [-1, 1]) this.block(-10 + side * 4.1, 4.25, 1.76, 5.4, 2.19, 1)
-    }
-    this.point('ship', ships[ship][0], -10, 10, new T.Group())
+    parkShip(this)
     this.room(0, -77, -1)
     const poi = landmark(p)
     poi.position.set(10, this.ground(10, -77), -77)
@@ -462,12 +436,16 @@ export class World {
     for (let i = 0; i < 12; i++) {
       const k = w.ore.indexOf(common[i % common.length])
       for (let attempt = 0; attempt < 60; attempt++) {
-        const angle = ((i + rand() * 0.7) * Math.PI) / 6,
+        // The southern sector can be completely taken up by the landing field.
+        // Try the other sectors before giving up a guaranteed resource slot.
+        const sector = attempt < 12 ? i : (i + (attempt - 11) * 5) % 12
+        const angle = ((sector + rand() * 0.7) * Math.PI) / 6,
           radius = 23 + rand() * 48
         const x = Math.cos(angle) * radius,
           z = Math.sin(angle) * radius
         const y = this.ground(x, z)
         if (
+          reservedForLanding(x, z, 1.5) ||
           this.solid(x, z, y, 1.1) ||
           y < waterLevel[p] + 0.5 ||
           inTown(x, z, p, 3) ||
@@ -567,12 +545,12 @@ export class World {
     if (p === 0) {
       contact('mara', 'Mara · Sanitäterin', 1, 12, 3, 0x3ac6aa)
       contact('liv', 'Liv · Pilotin', -47, -28, 1, 0xff984a, 'liv')
-      contact('livHome', 'Liv · Pilotin', 6, 15, 1, 0xff984a, undefined, 'liv')
+      contact('livHome', 'Liv · Pilotin', 6, 15, 1, 0xff984a, undefined, 'carry')
       contact('toma', 'Toma · Mechaniker', 34, 0, 2, 0xffbc43)
       contact('elio', 'Elio · Segelbauer', avenue.x, avenue.z + 30, 2, avenue.culture.trim)
       contact('juna', 'Juna · Talwacht', city.x, city.z + 30, 5, 0x58b2ff)
       contact('enno', 'Enno · Kurier', camp.x, camp.z + 5, 0, 0xffc16a, 'enno')
-      contact('ennoHome', 'Enno · Kurier', city.x, city.z + 24, 0, 0xffc16a, undefined, 'enno')
+      contact('ennoHome', 'Enno · Kurier', city.x, city.z + 24, 0, 0xffc16a, undefined, 'watch')
     }
     if (p === 1) {
       contact('hadi', 'Hadi · Schichtleiter', camp.x, camp.z + 5, 0, 0xfd9941, 'miners', 'sefa')
@@ -591,7 +569,7 @@ export class World {
     }
     if (p === 5) {
       contact('liael', 'Liael · Archivarin', avenue.x, avenue.z + 30, 5, avenue.culture.trim)
-      contact('orin', 'Orin · Bote', camp.x, camp.z + 5, 0, 0x83aaff, 'scribe', 'keeper')
+      contact('orin', 'Orin · Bote', camp.x, camp.z + 5, 0, 0x83aaff, 'scribe')
       contact('nevi', 'Nevi · Technikerin', city.x, city.z + 30, 2, city.culture.trim)
     }
   }
@@ -732,7 +710,13 @@ export class World {
       random = rng(6724 + p)
     const spawn = (id: string, x: number, z: number, i: number) => {
       const y = this.ground(x, z)
-      if (y < waterLevel[p] + 0.3 || this.solid(x, z, y, 0.7) || inTown(x, z, p, 1)) return
+      if (
+        reservedForLanding(x, z, 2) ||
+        y < waterLevel[p] + 0.3 ||
+        this.solid(x, z, y, 0.7) ||
+        inTown(x, z, p, 1)
+      )
+        return
       const obj = model.clone()
       obj.scale.setScalar(i === 0 ? 1 : 0.72 + random() * 0.4)
       const q = this.point(id, worlds[p].fauna, x, z, obj, 'animal', i, y + (p === 2 || p === 5 ? 2.5 : 0))
@@ -782,6 +766,7 @@ export class World {
       const y = flying ? Math.max(ground, waterLevel[p]) + 2.65 + 0.59 * Math.sin(phase * 1.8) : ground
       if (
         Math.max(Math.abs(nx), Math.abs(nz)) > landLimit - 1 ||
+        reservedForLanding(nx, nz, 1.5) ||
         (!flying && ground < waterLevel[p] + 0.2) ||
         this.solid(nx, nz, y, 0.65)
       )
@@ -1030,6 +1015,7 @@ export class World {
     this.point(id, name, center.x, center.z, stationHull(), 'dock', 0, center.y)
   }
   update(cam: T.Vector3, dt: number) {
+    this.theatre?.sync()
     const s = this.s,
       p = s.p,
       t = s.clock

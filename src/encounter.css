@@ -1,3 +1,37 @@
+body:has(#cinema:not([hidden])) #notice {
+  display: none;
+}
+#cinema .subtitles {
+  color: #eef8ff;
+  font:
+    500 clamp(16px, 1.45vw, 22px)/1.5 system-ui,
+    sans-serif;
+}
+#cinema {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  border-block: 7vh solid #05090e;
+  z-index: 10;
+  background: linear-gradient(transparent 60%, #030b17b3);
+  display: flex;
+  justify-content: center;
+  align-items: end;
+  padding: 0 4vw 3vh;
+}
+#cinema[hidden] {
+  display: none;
+}
+#cinema .subtitles {
+  max-width: 760px;
+  animation: film-entry 0.35s ease-out;
+}
+@keyframes film-entry {
+  from {
+    opacity: 0;
+    transform: translate(-50%, 6px);
+  }
+}
 #hud:has(#encounter:not([hidden])) :is(#marks, #tips, #reticle, #prompt, #weapon, #vitals) {
   visibility: hidden;
 }
@@ -26,7 +60,7 @@
 .subtitles {
   bottom: 4vh;
 }
-#encounter header,
+:is(#cinema, #encounter) header,
 #encounter footer {
   padding: 0;
   border: 0;
@@ -37,11 +71,11 @@
   font-size: 13px;
   color: #b0c8d1;
 }
-#encounter header {
+:is(#cinema, #encounter) header {
   margin-bottom: 6px;
   letter-spacing: 0.06em;
 }
-#encounter header b {
+:is(#cinema, #encounter) header b {
   color: #85f0ee;
   font-size: 15px;
 }

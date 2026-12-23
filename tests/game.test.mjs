@@ -4,15 +4,12 @@ import {
   fresh,
   grid,
   pay,
-  add,
   tickBase,
   advance,
   mag,
   unlock,
   limit,
   settings,
-  maxHull,
-  maxShield,
 } from '../src/state.ts'
 import { buildings, worlds, ships, weapons, prices } from '../src/data.ts'
 import { caves, centerAt, insideCave, caveOnly, surfaceOres, regrowth, oreYield } from '../src/geology.ts'
@@ -23,7 +20,7 @@ import { KitMenu } from '../src/kit-menu.ts'
 import { World, dispose } from '../src/world.ts'
 import { validate } from '../src/save.ts'
 import { Engine } from '../src/engine.ts'
-import { finalStep, guards, story, stepOf } from '../src/story.ts'
+import { finalStep, story, stepOf } from '../src/story.ts'
 import { environment, taskTarget } from '../src/campaign.ts'
 import { Box3, PerspectiveCamera, Vector3 } from 'three'
 
@@ -353,7 +350,7 @@ test('Landegebiete, begehbare Module, Ressourcen und Ziele', () => {
       notify() {},
     })
     for (const [step, m] of story.entries()) {
-      if (m.planet !== p || !m.target) continue
+      if (m.planet !== p || m.orbit || !m.target) continue
       s.step = step
       const point = world.points.find((q) => q.id === m.target)
       assert.ok(point, m.id)
@@ -426,8 +423,9 @@ test('Landegebiete, begehbare Module, Ressourcen und Ziele', () => {
       [-235, 82],
       [-99, 0],
       [-123, 0],
-      [96, 0],
-      [-129, 0],
+      // The old lava and canal samples are now the garrison and the fortress approach.
+      [41, 41],
+      [-120, 84],
     ][p]
     assert.ok(world.ground(x, z) < waterLevel[p], w.name)
     Object.assign(s, { x, y: waterLevel[p] - 6, z })
@@ -555,218 +553,6 @@ test('Alle zwölf Höhlen sind begehbar, abgeschirmt und enthalten exklusive Roh
     dispose(world.scene)
   }
 })
-test('Kampagne von der Notlandung über alle sechs Welten bis zur Entscheidung', () => {
-  const s = fresh()
-  const e = Object.create(Engine.prototype)
-  let panel = -1
-  Object.assign(e, {
-    s,
-    ui: {
-      save() {},
-      close() {},
-      open(i) {
-        panel = i
-      },
-    },
-    sound: { play() {} },
-    notify() {},
-    refreshGun() {},
-    world: { room() {} },
-    cancelBuild() {},
-    build: 0,
-    turn: 0,
-    tool: false,
-    valid: true,
-    ghost: { position: { x: 0, z: 6 } },
-  })
-  const stage = (id) => assert.equal(story[s.step].id, id)
-  const interact = (id, kind = 'contact', name = '', index = 0) => {
-    panel = -1
-    e.near = () => ({ kind, id, name, index, mesh: { visible: true } })
-    e.interact()
-  }
-  const talk = (id, choice = 0, kind = 'contact') => {
-    const before = s.step
-    s.waypoint = 'other'
-    interact(id, kind)
-    assert.ok(e.encounter, story[s.step].id)
-    assert.equal(panel, -1, id)
-    assert.equal(s.step, before)
-    assert.ok(e.encounter.script.lines.length >= 3)
-    while (!e.encounter.last) e.encounter.key('Space')
-    if (choice) {
-      e.encounter.key('Space')
-      assert.equal(s.step, before)
-      e.encounter.key('Digit' + choice)
-    }
-    e.encounter.key('Space')
-    if (id === 'site' && story[s.step].id === 'radar' && choice === 2)
-      while (e.encounter) e.encounter.key('Space')
-    while (e.encounter?.assembly) {
-      const a = e.encounter.assembly
-      assert.equal(s.step, before)
-      const index = a.index
-      a.move(a.target.x - a.x, a.target.y - a.y)
-      e.updateAssembly(1, new Set(['KeyE']))
-      assert.equal(a.index, index)
-      while (!a.ready) e.encounter.key('KeyR')
-      e.updateAssembly(0.45, new Set(['KeyE']))
-      assert.equal(s.step, before)
-      e.updateAssembly(0.45, new Set(['KeyE']))
-    }
-    if (id === 'site' && choice === 1 && story[s.step].id === 'radar') return
-    assert.equal(s.step, before + 1)
-    assert.equal(s.waypoint, '')
-    assert.equal(panel, -1)
-  }
-  const kill = (...ids) => {
-    s.dead.push(...ids)
-    e.checkObjective()
-  }
-  const travel = (p, mode = 'land') => {
-    s.p = p
-    s.mode = mode
-  }
-  stage('mara')
-  interact('ship', 'ship')
-  stage('mara')
-  talk('mara')
-  e.place()
-  stage('raider')
-  kill('0b')
-  stage('liv')
-  delete s.inv.Medikit
-  interact('liv')
-  assert.ok(e.encounter.html().includes('Medikit'))
-  e.encounter.key('Space')
-  assert.equal(panel, -1)
-  add(s.inv, 'Medikit', 1)
-  talk('liv')
-  assert.ok(!s.inv.Medikit)
-  talk('toma')
-  stage('power')
-  for (const id of [1, 3]) {
-    for (const [k, n] of Object.entries(buildings[id][1])) add(s.inv, k, n)
-    e.build = id
-    e.place()
-  }
-  stage('toma')
-  interact('toma')
-  e.encounter.key('Space')
-  stage('toma')
-  add(s.inv, 'Elektronik', 1)
-  interact('toma')
-  while (!e.encounter.assembly) e.encounter.key('Space')
-  e.closeEncounter()
-  assert.equal(s.inv.Elektronik, 1)
-  stage('toma')
-  talk('toma')
-  assert.ok(!s.inv.Elektronik)
-  talk('juna')
-  const camp = guards('0town4')
-  kill(...camp.slice(0, 3))
-  stage('camp')
-  assert.equal(taskTarget(s, []), camp[3])
-  interact('enno')
-  e.encounter.key('Space')
-  stage('camp')
-  kill(camp[3])
-  talk('enno')
-  talk('juna', 2)
-  assert.equal(maxHull(s), 140)
-  assert.equal(maxShield(s), 35)
-  add(s.inv, 'Kupfer', 1)
-  talk('elio')
-  stage('repair')
-  assert.equal(story.slice(0, s.step).filter((m) => m.part).length, 3)
-  talk('ship', 0, 'ship')
-  stage('signal')
-  talk('site', 0, 'site')
-  stage('air')
-  s.inv.Sauerstoff = 1
-  assert.equal(e.checkObjective(), false)
-  add(s.inv, 'Sauerstoff', 1)
-  assert.ok(e.checkObjective())
-  stage('hunter')
-  travel(1)
-  kill('1a')
-  talk('sefa')
-  assert.equal(s.inv.Sauerstoff, 1)
-  kill(...guards('1town4'))
-  talk('hadi')
-  talk('site', 0, 'site')
-  add(s.inv, 'Quarz', 1)
-  talk('salia')
-  talk('sarun')
-  assert.equal(s.inv.Filter, 1)
-  stage('song')
-  travel(2)
-  s.scans.push(2)
-  e.checkObjective()
-  talk('nima')
-  add(s.inv, 'Leuchtkristall', 1)
-  talk('yli')
-  talk('site', 0, 'site')
-  add(s.inv, 'Heilkraut', 2)
-  talk('nima')
-  stage('freight')
-  travel(2, 'station')
-  talk('exchange')
-  assert.equal(s.inv.Titan, 2)
-  assert.equal(s.inv.Fasern, 2)
-  travel(0)
-  stage('polar')
-  assert.equal(e.checkObjective(), false)
-  s.tech.push(1)
-  e.checkObjective()
-  travel(3)
-  talk('edda')
-  add(s.inv, 'Eisgas', 1)
-  talk('edda')
-  add(s.inv, 'Silizium', 1)
-  talk('yrsa')
-  stage('radar')
-  talk('site', 1, 'site')
-  stage('radar')
-  talk('site', 2)
-  stage('ice')
-  assert.equal(e.checkObjective(), false)
-  add(s.inv, 'Kryokristall', 2)
-  assert.ok(e.checkObjective())
-  travel(0)
-  stage('heat')
-  assert.equal(e.checkObjective(), false)
-  s.tech.push(2)
-  e.checkObjective()
-  travel(4)
-  kill(...guards('4town4'))
-  talk('vika')
-  add(s.inv, 'Wolfram', 2)
-  talk('kord')
-  interact('site', 'site')
-  stage('reactor')
-  add(s.inv, 'Thermalkristall', 1)
-  talk('site', 0, 'site')
-  assert.ok(!s.inv.Thermalkristall)
-  talk('relay')
-  stage('intercept')
-  travel(5, 'space')
-  kill('5space')
-  travel(5)
-  stage('warden')
-  kill('warden')
-  talk('liael')
-  kill(...guards('5town4'))
-  talk('orin')
-  add(s.inv, 'Energiekern', 1)
-  talk('nevi')
-  talk('site', 3, 'site')
-  stage('free')
-  assert.equal(s.gun, 6)
-  assert.ok(s.rep[2] > s.rep[1])
-  assert.deepEqual(validate(structuredClone(s)), s)
-})
-
 test('Alte numerische Ziele bleiben trotz längerer Kapitel erhalten', () => {
   for (const [step, id] of [
     [0, 'mara'],
@@ -781,7 +567,7 @@ test('Alte numerische Ziele bleiben trotz längerer Kapitel erhalten', () => {
     const state = validate({ ...fresh(), step, v: 2, waypoint: 'old' })
     assert.equal(story[state.step].id, id)
     assert.equal(state.waypoint, '')
-    assert.equal(state.v, 3)
+    assert.equal(state.v, 4)
     assert.deepEqual(validate(structuredClone(state)), state)
   }
 })
@@ -802,7 +588,7 @@ test('Ausrüstung im Rucksack, Atmosphären und Spielstände der ersten Kampagne
     const old = { ...fresh(), v: 1, step, p: step < 8 ? 4 : 5, mode: 'space' }
     delete old.pact
     const next = validate(old)
-    assert.equal(next.v, 3)
+    assert.equal(next.v, 4)
     if (step < 7) assert.equal(next.p, 0)
     if (step === 10) assert.equal(next.step, finalStep)
     assert.deepEqual(validate(structuredClone(next)), next)

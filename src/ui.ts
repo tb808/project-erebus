@@ -1,3 +1,4 @@
+import { relief, forces } from './operations.ts'
 import { worlds, buildings, ships, prices, factions, recipes, research, type Stock } from './data.ts'
 import { story, chapters, endings, jobs, completed, finalStep, stationId } from './story.ts'
 import { destinationName, environment, taskTitle } from './campaign.ts'
@@ -25,6 +26,7 @@ import { StarMenu } from './star-menu.ts'
 import { hall, stores } from './meridian.ts'
 import { berths, gallery, galleryWidth } from './showroom.ts'
 import { decks, boardingZ } from './decks.ts'
+import { landing } from './landing.ts'
 import { currentOrbit, locked } from './system.ts'
 import { surfaceMap, mountSurfaceMap } from './surface-map.ts'
 import { expeditions } from './expeditions.ts'
@@ -237,7 +239,9 @@ export class Interface {
       trade = e.canTrade()
     const onboard = s.mode === 'cabin' && near?.kind === 'facility'
     const online = (id: number) =>
-      (s.p === 0 && s.mode === 'land' && net.online(id)) ||
+      (s.p === 0 &&
+        s.mode === 'land' &&
+        (net.online(id) || (near?.id === 'backup' && s.base.some((b) => b.id === id)))) ||
       (onboard && ({ 3: 'shop', 4: 'lab', 5: 'arms' } as Record<number, string>)[id] === near.id)
     const inv = s.inv
     let html = '',
@@ -299,6 +303,7 @@ export class Interface {
             () => {
               pay(inv, c)
               add(inv, name, n)
+              if (!s.crafted.includes(name)) s.crafted.push(name)
               e.checkObjective()
               update()
             },
@@ -313,10 +318,14 @@ export class Interface {
       const target = mission.prepare ?? mission.planet
       const prep = target > 0 && target !== stationId ? environment(s, target) : undefined
       const parts = story.filter((m) => m.part)
-      const allies = story.slice(0, s.step).filter((m) => m.alliance)
+      const allies = story
+        .slice(0, s.step)
+        .filter((m) => m.alliance && (m.id !== 'sarun' || s.decisions.sarun === 1))
+      const chapterSteps = story.filter((m) => m.chapter === mission.chapter)
       const last = story[s.step - 1]
       html = `<div class="journal-layout"><section class="journal-lead">
         <small>${chapters[mission.chapter]}${s.step < finalStep ? ' · ' + destinationName(mission.planet) : ''}</small>
+        <p>${mission.chain} · ${chapterSteps.indexOf(mission) + 1} / ${chapterSteps.length}</p>
         <h3>${mission.title}</h3><p>${mission.detail}</p>
         ${s.step < finalStep ? '<small>' + mission.credits + ' CR · 150 XP</small>' : '<p>' + (endings[s.ending]?.[1] ?? '') + '</p>'}
         ${last?.gift ? '<b>Erhalten · ' + price(last.gift) + '</b>' : ''}
@@ -328,16 +337,49 @@ export class Interface {
             : ''
         }
         ${!completed(s, 'repair') ? '<div class="briefing"><strong>Reparatur der Fähre</strong><p>' + parts.map((m) => (completed(s, m.id) ? '✓ ' : '○ ') + m.part).join(' · ') + '</p></div>' : ''}
-        ${allies.length ? '<p>Bündnisse · ' + allies.map((m) => m.alliance + (m.id === 'watch' ? (s.pact === 2 ? ' (+40 Hülle)' : ' (+20 Schild)') : m.id === 'sarun' ? ' (weniger O₂-Verbrauch)' : ' (Medizin und Fasern)')).join(' · ') + '</p>' : ''}
+        ${allies.length ? '<p>Bündnisse · ' + allies.map((m) => m.alliance + (m.id === 'watch' ? (s.pact === 2 ? ' (+40 Hülle)' : ' (+20 Schild)') : '')).join(' · ') + '</p>' : ''}
         ${b(
-          'Hauptziel verfolgen',
+          s.step === finalStep ? 'Aufbauhilfe markieren' : 'Hauptziel verfolgen',
           () => {
-            s.waypoint = ''
+            s.waypoint = s.step === finalStep ? 'relief' : ''
             this.close()
           },
-          false,
+          s.step === finalStep && s.mode !== 'land',
           'primary',
         )}
+        ${mission.chapter >= 5 ? '<p>Im Einsatz · ' + forces(s).join(' · ') + '</p>' : ''}
+        ${
+          s.step === finalStep
+            ? '<div class="briefing"><strong>Aufbauhilfe am Landeplatz</strong>' +
+              worlds
+                .map((w, p) => {
+                  const [item, n] = relief({ ...s, p })
+                  return '<p>' + w.name + ' · ' + s.aid[p] + '/3 · ' + n + ' ' + item + '</p>'
+                })
+                .join('') +
+              '</div>'
+            : ''
+        }
+        ${story.flatMap((m) => m.traces?.map((t, i) => (s.evidence.includes(m.id + i) ? '<details><summary>Spur · ' + t[2] + '</summary><p>' + t[3] + '</p></details>' : '')) ?? []).join('')}
+        <details><summary>Entscheidungen und Fortschritt</summary>
+        ${story
+          .slice(0, s.step)
+          .filter((m) => s.decisions[m.id])
+          .map((m) => '<p>' + m.title + ' · ' + m.options![s.decisions[m.id] - 1] + '</p>')
+          .join('')}
+        ${chapters
+          .slice(0, 7)
+          .map(
+            (c, i) =>
+              '<p>' +
+              c +
+              ' · ' +
+              story.slice(0, s.step).filter((m) => m.chapter === i).length +
+              '/' +
+              story.filter((m) => m.chapter === i).length +
+              '</p>',
+          )
+          .join('')}</details>
       </section>`
       html +=
         '<section class="journal-quests"><h3>Nebenmissionen</h3><div class="grid">' +
@@ -558,6 +600,7 @@ export class Interface {
         '</div>'
     }
     const shipAction = (id: number, canBuy: boolean, canSelect: boolean) => {
+      if (!completed(s, 'air')) canSelect = false
       const [, , cap, , cost] = ships[id]
       const owned = s.fleet.includes(id)
       const overloaded = weight(s.cargo) > cap
@@ -566,6 +609,7 @@ export class Interface {
             id === s.ship ? 'Aktiv' : overloaded ? 'Zu viel Fracht' : 'Als aktives Schiff wählen',
             () => {
               if (canSelect && selectShip(s, id)) {
+                if (s.mode === 'land' && near?.id === 'ship') Object.assign(s, landing(s).spawn, { y: 0 })
                 if (s.mode === 'cabin')
                   Object.assign(s, { x: 0, y: 0, z: boardingZ(id) - 0.65, yaw: 0, pitch: 0, waypoint: '' })
                 e.rebuild()
@@ -820,6 +864,8 @@ export class Interface {
         ['Inventar / Journal / Karte / Bauen', 'I · J · M · B'],
         ['Rover rufen / absteigen', 'V · aktive Garage'],
         ['Schub / Seitwärts / Boost', 'W S · A D · Shift'],
+        ['Cockpit / Aussenansicht im All', 'C'],
+        ['Zwischenszene oder Flugmanöver überspringen', 'Leertaste'],
         ['Meridian anfliegen / Landen oder andocken / Stationsplan', 'G · E in Reichweite · M'],
         ['Pause / Freigabe der Maus', 'Esc · P'],
       ]

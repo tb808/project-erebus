@@ -27,6 +27,17 @@ export async function slot(id: number, s?: Game): Promise<Slot | undefined> {
 // Version 1 stored eleven numeric stages. Keep completed chapters, gear and discoveries.
 export function migrate(s: Game) {
   if (s.tour === undefined) s.tour = -1
+  if (s.v === 4) return s
+  if (![1, 2, 3].includes(s.v)) throw Error()
+  const original = s.v
+  const previous3 =
+    'mara,shelter,raider,liv,outage,power,bench,toma,juna,camp,enno,watch,seal,repair,signal,air,hunter,sefa,pit,miners,mine,prism,sarun,song,clinic,pollen,serum,lyr,freight,polar,frost,heater,array,radar,ice,heat,siege,shift,foundry,reactor,relay,intercept,warden,keeper,thieves,scribe,copy,archive,free'.split(
+      ',',
+    )
+  if (s.v === 3) {
+    if (!Number.isInteger(s.step) || !previous3[s.step]) throw Error()
+    s.step = stepOf(previous3[s.step])
+  }
   if (s.v === 2) {
     const previous: MissionId[] = [
       'mara',
@@ -64,30 +75,39 @@ export function migrate(s: Game) {
     ]
     if (!Number.isInteger(s.step) || !previous[s.step]) throw Error()
     s.step = stepOf(previous[s.step])
-    s.v = 3
-    s.waypoint = ''
-    return s
   }
-  if (s.v !== 1) return s
-  const stages: MissionId[] = [
-    'mara',
-    'mara',
-    'mara',
-    'signal',
-    'hunter',
-    'song',
-    'frost',
-    'siege',
-    'warden',
-    'archive',
-    'free',
-  ]
-  if (!Number.isInteger(s.step) || !stages[s.step]) throw Error()
-  s.pact = s.step >= 3 ? 1 : 0
-  s.step = stepOf(stages[s.step])
-  s.v = 3
+  if (original === 1) {
+    const stages: MissionId[] = [
+      'mara',
+      'mara',
+      'mara',
+      'signal',
+      'hunter',
+      'song',
+      'frost',
+      'siege',
+      'warden',
+      'archive',
+      'free',
+    ]
+    if (!Number.isInteger(s.step) || !stages[s.step]) throw Error()
+    s.pact = s.step >= 3 ? 1 : 0
+    s.step = stepOf(stages[s.step])
+  }
+  Object.assign(s, {
+    v: 4,
+    seen: [],
+    decisions: {},
+    crafted: [],
+    evidence: [],
+    trail: [],
+    battle: {},
+    aid: [0, 0, 0, 0, 0, 0],
+  })
+  if (s.step > stepOf('sarun')) s.decisions.sarun = 1
+  if (s.step > stepOf('watch') && !s.pact) s.pact = 1
   s.waypoint = ''
-  if (s.step < access[s.p] || (s.step <= stepOf('signal') && s.mode !== 'land')) {
+  if (s.step < access[s.p] || (s.step <= stepOf('air') && s.mode !== 'land')) {
     Object.assign(s, { p: 0, mode: 'land', x: 0, y: 0, z: 18, yaw: 0, pitch: 0, rover: false, oxygen: 100 })
   }
   return s
@@ -106,7 +126,17 @@ export function validate(s: Game) {
     if (typeof template[k] === 'number' && !Number.isFinite(s[k])) throw Error()
   }
   if (
-    s.v !== 3 ||
+    s.v !== 4 ||
+    ![s.decisions, s.battle].every((b) => typeof b === 'object' && !Array.isArray(b)) ||
+    Object.entries(s.decisions).some(
+      ([id, n]) => !story.slice(0, s.step).some((m) => m.id === id && m.options?.[n - 1]) || !ok(n - 1, 3),
+    ) ||
+    s.seen.concat(s.crafted, s.evidence).some((id) => typeof id !== 'string') ||
+    s.trail.length > 24 ||
+    s.trail.some((t) => !t || !Number.isFinite(t.x) || !Number.isFinite(t.z)) ||
+    Object.values(s.battle).some((t) => !t || ![t.x, t.z, t.hp].every(Number.isFinite)) ||
+    s.aid.length !== 6 ||
+    s.aid.some((n) => !ok(n, 4)) ||
     !ok(s.pact, 3) ||
     !['land', 'space', 'cabin', 'station'].includes(s.mode) ||
     !ok(s.p, 6) ||

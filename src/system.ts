@@ -41,6 +41,19 @@ export const destinations = [...planets, meridian]
 export type Destination = typeof meridian
 export const starRadius = 420
 const obstacles = [...destinations, { center: new Vector3(), radius: starRadius }]
+// Keep the chase camera in front of solid bodies, even when backing up to a planet.
+export function cameraClearance(origin: Vector3, offset: Vector3) {
+  let distance = offset.length()
+  const direction = offset.clone().normalize()
+  for (const body of obstacles) {
+    const center = body.center.clone().sub(origin)
+    const projection = center.dot(direction)
+    if (projection <= 0) continue
+    const square = (body.radius + 3) ** 2 - center.lengthSq() + projection ** 2
+    if (square > 0) distance = Math.min(distance, Math.max(1, projection - Math.sqrt(square)))
+  }
+  return distance
+}
 export function obscured(pos: Vector3, target: Vector3) {
   const dir = target.clone().sub(pos)
   const distance = dir.length()

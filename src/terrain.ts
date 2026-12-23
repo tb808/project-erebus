@@ -1,7 +1,9 @@
+import { fieldDistance } from './operations.ts'
 import * as T from 'three'
 import { worlds } from './data.ts'
 import { clearApproach, depthAt, floorAt, nearCave } from './geology.ts'
 import { Parts } from './models.ts'
+import { apron, reservedForLanding } from './landing.ts'
 import { communities, inTown } from './settlements.ts'
 import { expeditions, landLimit, nearbySite, rng } from './expeditions.ts'
 export { rng }
@@ -106,8 +108,10 @@ const levels = new Map(
 )
 export function height(x: number, z: number, p: number) {
   let y = relief(x, z, p)
-  if (Math.abs(x) < 100 && Math.abs(z) < 120) {
+  if (Math.abs(x) < 100 && Math.abs(z) < 130) {
     const pad = Math.min(
+      // Leave a full terrain grid cell beyond every edge, then blend back into the biome.
+      Math.max(Math.abs(x - apron.x) - apron.w / 2, Math.abs(z - apron.z) - apron.d / 2) - 3,
       Math.hypot(x, z - 6) - 20,
       Math.hypot(x - 43, z + 2) - 11,
       Math.hypot(x + 52, z + 30) - 10,
@@ -116,6 +120,8 @@ export function height(x: number, z: number, p: number) {
     )
     y = mix(0, y, smooth(pad, 0, 24))
   }
+  const field = fieldDistance(p, x, z)
+  if (field < 20) y = mix(0, y, smooth(field, 0, 20))
   const site = nearbySite(x, z, p)
   if (site) {
     const d2 = (site.x - x) ** 2 + (site.z - z) ** 2
@@ -304,7 +310,7 @@ export function* terrain(
   scene: T.Scene,
   p: number,
   density: number,
-  block: (x: number, z: number, w: number, d: number, h: number) => void,
+  addObstacle: (x: number, z: number, w: number, d: number, h: number) => void,
 ): Generator<void, Terrain> {
   // Stable per-planet seeds for the landing zone.
   const rand = rng([2674460471, 2278806615, 2958952676, 3639098737, 24277502, 704423563][p]),
@@ -397,6 +403,11 @@ export function* terrain(
   const wind = { value: 0 }
   const detail = groundCover(p)
   let grass: T.BufferGeometry | undefined
+  // Run the seeded placement first. Reject both the mesh and its collider
+  // together, including canopies extending beyond the trunk.
+  const block = (x: number, z: number, w: number, d: number, h: number) => {
+    if (!reservedForLanding(x, z, 10)) addObstacle(x, z, w, d, h)
+  }
   const grassBatches: T.InstancedMesh[] = []
   function* scatter(
     geo: T.BufferGeometry,
@@ -431,9 +442,8 @@ export function* terrain(
       if (i && i % 256 === 0) yield
       obj.rotation.set(0, rand() * 6.28, 0)
       const k = fn(i)
-      // Leave the landing lift clear without changing subsequent seeded placements.
-      if (geo === grass && Math.hypot(obj.position.x + 10, obj.position.z - 8) < 3.65) continue
       if (k === undefined || clearApproach(p, obj.position.x, obj.position.z)) continue
+      if (reservedForLanding(obj.position.x, obj.position.z, geo === grass ? 2 : 10)) continue
       obj.updateMatrix()
       mesh.setMatrixAt(j, obj.matrix)
       mesh.setColorAt(j++, shade.setRGB(k, k, k))
@@ -444,6 +454,7 @@ export function* terrain(
   }
   function clear(x: number, z: number) {
     return (
+      fieldDistance(p, x, z) < 4 ||
       Math.abs(x) < 6 ||
       Math.hypot(x, z - 6) < 22 ||
       Math.hypot(x - 40, z) < 13 ||
@@ -608,7 +619,7 @@ export function* terrain(
           const site = nearbySite(x, z, p)
           if (site && (x - site.x) ** 2 + (z - site.z) ** 2 < 23 ** 2) return
           const h = sample(x, z)
-          if (h <= waterLevel[p] || inTown(x, z, p, 4)) return
+          if (fieldDistance(p, x, z) < 4 || h <= waterLevel[p] || inTown(x, z, p, 4)) return
           return place(x, z, h)
         },
         shadow,

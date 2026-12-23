@@ -1,4 +1,5 @@
-import { buildings, research, worlds, type Stock } from './data.ts'
+import { buildings, research, worlds, recipes, type Stock } from './data.ts'
+import { missingTrace } from './operations.ts'
 import { count, has, type Game } from './state.ts'
 import { completed, finalStep, stationId, story, type MissionId } from './story.ts'
 import type { Point } from './world.ts'
@@ -42,13 +43,16 @@ export function environment(s: Game, p: number) {
 export function atMission(s: Game) {
   const m = story[s.step]
   if (m.planet === stationId) return s.mode === 'station'
-  return s.p === m.planet && s.mode === (m.id === 'intercept' ? 'space' : 'land')
+  if (m.prepare && m.prepare > 1 && environment(s, m.prepare).ready)
+    return s.mode === 'land' || s.mode === 'cabin'
+  return s.p === m.planet && s.mode === (m.orbit ? 'space' : 'land')
 }
 
 // Use persistent facts so that building, scanning or clearing a camp early still counts.
 export function objectiveMet(s: Game) {
   const m = story[s.step]
   if (!atMission(s)) return false
+  if (m.craft) return s.crafted.includes(m.craft)
   if (m.build !== undefined) return s.base.some((b) => b.id === m.build)
   if (m.defeat) return m.defeat.every((id) => s.dead.includes(id))
   if (m.scan) return s.scans.includes(m.planet)
@@ -59,6 +63,7 @@ export function objectiveMet(s: Game) {
 
 export function needs(s: Game): Stock {
   const m = story[s.step]
+  if (m.craft) return recipes.find((r) => r[0] === m.craft)![2]
   if (m.build !== undefined) return buildings[m.build][1]
   if (m.prepare !== undefined) {
     const gear = environment(s, m.prepare)
@@ -83,13 +88,14 @@ export function taskTitle(s: Game) {
     if (s.mode === 'cabin') return 'E · Am Cockpit starten nach ' + goal
     if (s.mode === 'space') {
       if (m.planet === stationId) return 'G · Meridian anfliegen und mit E andocken'
+      if (m.orbit && m.planet === 2) return 'M · In den Orbit von Nyxis fliegen'
       if (m.id === 'intercept') return 'M · Fliege zum Abfangjäger bei Erebus-6'
       return 'M · ' + goal + ' anfliegen und mit E landen'
     }
-    return (m.id === 'intercept' ? 'Zum Orbit von ' : 'Reise nach ') + goal + ' · E am Heck'
+    return (m.orbit ? 'Zum Orbit von ' : 'Reise nach ') + goal + ' · E am Heck'
   }
-  if (m.defeat && m.defeat.length > 1)
-    return m.title + ' · ' + m.defeat.filter((id) => s.dead.includes(id)).length + '/' + m.defeat.length
+  const trace = missingTrace(s)
+  if (trace) return 'Untersuche die Spur · ' + m.traces![Number(trace.at(-1))][2]
   const cost = needs(s)
   const missing = Object.keys(cost).filter((k) => count(s.inv, k) < cost[k])
   if (missing.length)
@@ -97,40 +103,19 @@ export function taskTitle(s: Game) {
   return m.title
 }
 
-const tips: Partial<Record<MissionId, string>> = {
+const tips: Record<string, string> = {
   mara: 'WASD gehen · E sprechen',
   shelter: 'B → Wohnmodul · R drehen · Linksklick platzieren',
-  raider: '1 Waffe · Rechts zielen · Links feuern · R nachladen',
-  liv: 'E helfen · 4 selbst heilen',
   power: 'M Höhlen suchen · F Licht · 2 Multitool · B bauen',
   bench: '2 Multitool · Linksklick abbauen · B bauen',
-  toma: 'I → Herstellen · Alternativ beim Händler kaufen',
-  juna: 'M Karte · Shift sprinten · Strg ducken',
-  camp: 'Ausrüstung → Fähigkeiten · I Munition herstellen',
-  enno: 'H Waffe wegstecken · E befreien',
-  repair: 'E am Heck · Teile bewegen, drehen und verriegeln',
-  signal: 'E am Terminal · Achte auf die Sicherheitsdrohne',
-  pit: 'Häuser und Leuchtsignale füllen O₂ auf · 5 Reserve',
-  prism: 'Quarz nur in Höhlen · F Licht · 2 Multitool',
-  pollen: 'Leuchtkristalle nur in Höhlen · 2 Multitool',
-  serum: 'E am Laborterminal · Linse einsetzen',
-  array: 'Silizium nur im Eisstollen · F Licht',
-  radar: 'E am Terminal · Zwischen Eis und Wind',
-  copy: 'Energiekern in der Höhle · F Licht · 2 Multitool',
-  air: 'I → Herstellen · 1 Silizium pro Flasche',
-  hunter: '5 O₂ nachfüllen · Schutz in Häusern',
-  song: 'Q innerhalb von 25 m · Lexikon öffnen',
-  freight: 'M Stationsplan · E am Marktstand',
-  frost: 'V Rover mit aktiver Garage · E aussteigen',
+  song: 'Q innerhalb von 25 m',
+  air: 'I · Sauerstoff herstellen oder am Markt kaufen',
   ice: 'M Eishöhle suchen · F Licht · 2 Multitool',
-  reactor: 'Thermalkristall in der Lavahöhle abbauen',
-  siege: '3 Waffenwechsel · Auf Basalt bleiben',
   intercept: 'Linksklick halten · WASD ausweichen',
-  warden: 'Seitlich ausweichen · 4 Medikit',
 }
 export function taskHint(s: Game) {
   const m = story[s.step]
-  if (s.step === finalStep) return ''
+  if (s.step === finalStep) return s.mode === 'land' ? 'J · Aufbauhilfe und Nebenmissionen' : ''
   if (!atMission(s)) {
     if (s.mode === 'cabin') return 'E am Frachtraum zum Umladen'
     if (m.planet !== stationId && m.planet > 0) {
@@ -139,6 +124,21 @@ export function taskHint(s: Game) {
     }
     return ''
   }
+  if (missingTrace(s)) return 'Q · Spur aus höchstens sechs Metern scannen'
+  if (m.escort) {
+    const lead = s.trail[0] ?? { x: m.escort[0], z: m.escort[1] }
+    const gap = Math.round(Math.hypot(s.x - lead.x, s.z - lead.z))
+    return (
+      m.escort[2] +
+      ' · ' +
+      gap +
+      ' m · ' +
+      (gap > 10 ? 'Zur Gruppe zurückkehren' : 'Am Ziel gemeinsam E drücken')
+    )
+  }
+  if (m.hint) return m.hint
+  if (m.orbit && m.target) return 'WASD · 22 m Abstand · unter 10 m/s · E koppeln'
+  if (m.defeat && !m.orbit) return '1 Waffe · Rechts zielen · Links feuern · R nachladen'
   if (m.prepare && m.prepare !== 1) {
     if (!environment(s, m.prepare).protectedSuit) {
       if (!s.base.some((b) => b.id === 4)) return 'B → Forschung bauen · 3 Silizium und 3 Eisen'
@@ -151,7 +151,7 @@ export function taskHint(s: Game) {
 
 export function taskTarget(s: Game, points: Point[]) {
   if (s.waypoint) return s.waypoint
-  if(s.tour>=0)return 'return'
+  if (s.tour >= 0) return 'return'
   const cave = s.mode === 'land' ? insideCave(s.p, s.x, s.z) : undefined
   if (cave) {
     const cost = atMission(s) ? needs(s) : {}
@@ -168,6 +168,12 @@ export function taskTarget(s: Game, points: Point[]) {
     if (s.mode === 'space') return m.planet === stationId ? 'dock' : 'planet' + m.planet
     return 'ship'
   }
+  if (m.escort) {
+    const a = s.trail.at(-1) ?? { x: m.escort[0], z: m.escort[1] }
+    if (Math.hypot(s.x - a.x, s.z - a.z) > 9) return 'escort0'
+  }
+  if (missingTrace(s)) return missingTrace(s)
+  if (m.parley && !s.dead.some((id) => m.defeat!.includes(id))) return 'parley'
   if (m.defeat) return m.defeat.find((id) => !s.dead.includes(id)) ?? ''
   if (m.scan) return 'animal0'
   const cost = needs(s)
@@ -196,5 +202,6 @@ export function taskTarget(s: Game, points: Point[]) {
     )
       return 'shop'
   }
+  if (m.craft || (m.prepare && m.prepare > 1 && s.base.some((b) => b.id === 4))) return 'backup'
   return m.target ?? ''
 }

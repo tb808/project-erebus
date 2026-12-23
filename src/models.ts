@@ -205,10 +205,52 @@ function foil(points: number[][], thickness: number) {
   }).translate(0, 0, -thickness / 2)
 }
 
+// Separate pivots keep the landing equipment attached to the hull in motion.
+function landingEquipment(obj: T.Group, id: number, trim: number) {
+  const { bow, wing } = decks[id]
+  const gear = new Parts(),
+    ramp = new Parts()
+  const heavy = id >= 4
+  const hinge = heavy ? bow : 4.48
+  const height = heavy ? 0.76 : 0.84
+  if (heavy) ramp.box(gray, 0, 0.35 - height, 1.36, 3, 0.19, 2.88, 0.285)
+  else {
+    ramp.box(gray, 0, 0.43 - height, 1, 2.1, 0.16, 2.4, 0.38)
+    for (let j = 0; j < 8; j++)
+      ramp.box(dark, 0, 0.85 - height - j * 0.106, 0.17 + j * 0.26, 1.95, 0.06, 0.13, 0.38)
+  }
+  for (const i of [-1, 1]) {
+    if (heavy) {
+      for (const dz of [-0.54, 0.55]) {
+        const x = i * wing * 0.42,
+          z = bow * dz
+        gear.tube(gray, x, 1.55, z, 0.44, 3)
+        gear.box(black, x, 0.23, z, 1.88, 0.46, 2.8)
+        gear.beam(dark, [x, 0.45, z + 1], [x, 3.49, z - 1], 0.22)
+      }
+      ramp.box(trim, i * 1.52, 0.45 - height, 1.36, 0.16, 0.18, 2.88, 0.285)
+    } else {
+      ramp.box(trim, i * 1.035, 0.54 - height, 1, 0.094, 0.1, 2.4, 0.38)
+      for (const z of [-2.6, 2.6]) {
+        gear.beam(gray, [i * 1.86, 0.21, z], [i * 2.71, 1.56, z + 0.42], 0.093)
+        gear.beam(trim, [i * 1.86, 0.21, z], [i * 1.64, 0.81, z], 0.17)
+        gear.tube(gray, i * 1.62, 0.66, z, 0.125, 1.46, 0, i * 0.32)
+        gear.box(dark, i * 1.85, 0.13, z, 0.82, 0.24, 1.42, 0, 0, 0, 0.09)
+      }
+    }
+  }
+  const struts = gear.done(),
+    door = ramp.done()
+  struts.name = 'gear'
+  door.name = 'ramp'
+  door.position.set(0, height, hinge)
+  obj.add(struts, door)
+}
+
 // Purpose-built hulls. A shared aft docking collar and landing gear mate
 // with the same lifts on Meridian and on the ground.
 function capitalShip(id: number, parked: boolean) {
-  const { bow: L, wing, accent: c } = decks[id]
+  const { bow: L, accent: c } = decks[id]
   const m = new Parts(),
     half = Math.PI / 2
   const b = m.box.bind(m),
@@ -216,7 +258,9 @@ function capitalShip(id: number, parked: boolean) {
   const skin = id === 4 ? 0xf6a237 : id === 5 ? 0xdaf1f2 : id === 6 ? 0x455069 : 0xe6e0ca
   const plasma = id === 6 ? 0xff714c : id === 7 ? 0xb4ffbb : blue
   const cabin = 0x113955
+  const nozzles: number[][] = []
   function jet(x: number, y: number, z: number, r: number) {
+    nozzles.push([x, y, z, 0.69 * r])
     for (const [dz, scale, len, color] of [
       [-2, 1.12, 2.9, gray],
       [-1.36, 1.16, 0.34, skin],
@@ -439,19 +483,10 @@ function capitalShip(id: number, parked: boolean) {
   g(c, 0, 4.22, L + 0.21, 2.74, 0.15, 0.08)
   for (const s of sides) {
     g(c, s * 1.29, 2.6, L + 0.21, 0.09, 3.36, 0.08)
-    if (parked) {
-      for (const dz of [-0.54, 0.55]) {
-        const x = s * wing * 0.42,
-          z = L * dz
-        m.tube(gray, x, 1.55, z, 0.44, 3)
-        b(black, x, 0.23, z, 1.88, 0.46, 2.8)
-        m.beam(dark, [x, 0.45, z + 1], [x, 3.49, z - 1], 0.22)
-      }
-      b(c, s * 1.52, 0.45, L + 1.36, 0.16, 0.18, 2.88, 0.285)
-    }
   }
-  if (parked) b(gray, 0, 0.35, L + 1.36, 3, 0.19, 2.88, 0.285)
   const obj = m.done()
+  obj.userData.nozzles = nozzles
+  if (parked) landingEquipment(obj, id, c)
   obj.name = ships[id][0]
   if (parked) nameplate(obj, obj.name, c, 3.63, 0.54, 4.98, L + 0.2, false)
   return obj
@@ -505,10 +540,6 @@ export function shuttle(id = 0, mode: 'land' | 'flight' | 'wreck' = 'land') {
   for (let j = 0; j < 9; j++) b(j === 0 ? stripe : gray, 0, 3.71, -0.81 + j * 0.28, 0.56, 0.11, 0.14, 0.41)
   b(black, 0, 1.8, 4.49, 2.35, 2.5, 0.2)
   for (let j = -1; j < 2; j++) b(gray, j * 0.58, 1.7, 4.61, 0.55, 2.16, 0.08)
-  if (mode === 'land') {
-    b(gray, 0, 0.43, 5.48, 2.1, 0.16, 2.4, 0.38)
-    for (let j = 0; j < 8; j++) b(dark, 0, 0.85 - j * 0.106, 4.65 + j * 0.26, 1.95, 0.06, 0.13, 0.38)
-  }
   for (let i of [-1, 1]) {
     m.beam(gray, [i * (scout ? 0.49 : 0.94), 1.44, nose + 0.35], [i * 1.6, 1.33, -4.8], 0.048)
     b(dark, i * 1.54, 1.72, 4.31, 0.52, 2.01, 0.49, 0, 0, 0, 0.09)
@@ -618,15 +649,6 @@ export function shuttle(id = 0, mode: 'land' | 'flight' | 'wreck' = 'land') {
       t(gray, i * 1.06, 1.73, -6.38, 0.048, 3.11, Math.PI / 2)
       t(white, i * 1.06, 1.73, -7.79, 0.11, 0.46, Math.PI / 2)
     }
-    if (mode === 'land') {
-      b(stripe, i * 1.035, 0.54, 5.48, 0.094, 0.1, 2.4, 0.38)
-      for (const z of [-2.6, 2.6]) {
-        m.beam(gray, [i * 1.86, 0.21, z], [i * 2.71, 1.56, z + 0.42], 0.093)
-        m.beam(stripe, [i * 1.86, 0.21, z], [i * 1.64, 0.81, z], 0.17)
-        t(gray, i * 1.62, 0.66, z, 0.125, 1.46, 0, i * 0.32)
-        b(dark, i * 1.85, 0.13, z, 0.82, 0.24, 1.42, 0, 0, 0, 0.09)
-      }
-    }
     // Recessed compressor faces and segmented inlet lips.
     const ex = i * 2.61
     m.ring(gray, ex, 2.33, -3.16, 0.89, 0.144)
@@ -664,6 +686,11 @@ export function shuttle(id = 0, mode: 'land' | 'flight' | 'wreck' = 'land') {
   }
   const obj = m.done()
   obj.name = ships[id][0]
+  obj.userData.nozzles = [
+    [-2.61, 2.33, 4.4, 0.64],
+    [2.61, 2.33, 4.4, 0.64],
+  ]
+  if (mode === 'land') landingEquipment(obj, id, stripe)
   if (mode === 'land') nameplate(obj, obj.name, stripe, 2.51, 0.37, 3.22, 4.622, false)
   return obj
 }

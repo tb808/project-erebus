@@ -205,6 +205,7 @@ export function bazaar(world: World) {
   // Landing pad and transfer gate
   const external = world.s.ship >= 4
   const ship = shuttle(world.s.ship, external ? 'flight' : 'land')
+  world.playerShip = ship
   ship.rotation.y = Math.PI
   ship.position.set(0, external ? -1 : 0.06, external ? 72 : 30)
   scene.add(ship)
