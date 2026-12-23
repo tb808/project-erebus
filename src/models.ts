@@ -1,4 +1,5 @@
 import { ships } from './data.ts'
+import { decks } from './decks.ts'
 import * as T from 'three'
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js'
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
@@ -204,7 +205,259 @@ function foil(points: number[][], thickness: number) {
   }).translate(0, 0, -thickness / 2)
 }
 
+// Purpose-built hulls. A shared aft docking collar and landing gear mate
+// with the same lifts on Meridian and on the ground.
+function capitalShip(id: number, parked: boolean) {
+  const { bow: L, wing, accent: c } = decks[id]
+  const m = new Parts(),
+    half = Math.PI / 2
+  const b = m.box.bind(m),
+    g = m.glow.bind(m)
+  const skin = id === 4 ? 0xf6a237 : id === 5 ? 0xdaf1f2 : id === 6 ? 0x455069 : 0xe6e0ca
+  const plasma = id === 6 ? 0xff714c : id === 7 ? 0xb4ffbb : blue
+  const cabin = 0x113955
+  function jet(x: number, y: number, z: number, r: number) {
+    for (const [dz, scale, len, color] of [
+      [-2, 1.12, 2.9, gray],
+      [-1.36, 1.16, 0.34, skin],
+      [-0.78, 1.06, 0.44, black],
+      [-0.36, 0.99, 0.46, dark],
+      [-0.12, 0.84, 0.18, black],
+    ])
+      m.tube(color, x, y, z + dz * r, r * scale, r * len, half, 0, r * scale, 24)
+    m.ring(plasma, x, y, z - 0.04 * r, 0.71 * r, 0.07 * r, 0, true)
+    m.tube(plasma, x, y, z - 0.04 * r, r * 0.38, 0.04, half, 0, r * 0.36, 24, true)
+  }
+  function bridge(y: number, z: number, w: number) {
+    m.put(
+      hull([
+        [z - 1.3, y - 0.4, w * 0.7, 0.58],
+        [z + 0.25, y, w, 1.22],
+        [z + 3, y, w * 0.92, 1.22],
+      ]),
+      cabin,
+      0,
+      0,
+      0,
+    )
+    b(skin, 0, y + 1.23, z + 1.44, 2 * w + 0.19, 0.25, 3.6, 0, 0, 0, 0.11)
+    for (let j = -3; j <= 3; j++)
+      m.beam(dark, [j * w * 0.212, y - 0.86, z - 1.35], [j * w * 0.313, y + 1.23, z + 0.1], 0.078)
+    g(plasma, 0, y - 0.71, z - 1.35, w * 1.15, 0.065, 0.08)
+  }
+  const sides = [-1, 1]
+  if (id === 4) {
+    // Industrial tug with a cantilevered cargo crane and exposed pressure tanks.
+    m.put(
+      hull([
+        [-11, 3.55, 2, 1.6],
+        [-8, 4, 4.4, 3],
+        [9.5, 4, 4.4, 3],
+      ]),
+      dark,
+      0,
+      0,
+      0,
+    )
+    b(skin, 0, 3.85, 1, 8.96, 6.1, 16.9, 0, 0, 0, 0.69)
+    bridge(6, -9.25, 3.2)
+    for (const s of sides) {
+      for (let i = 0; i < 3; i++) {
+        const z = -5.3 + i * 5
+        b(gray, s * 4.6, 3.1, z, 2.4, 3.5, 4.53, 0, 0, 0, 0.27)
+        b(skin, s * 5.64, 3.1, z, 1, 3.05, 4.1)
+        for (const dz of [-1.32, 1.32]) b(black, s * 5.8, 3.1, z + dz, 0.88, 3.21, 0.24)
+      }
+      jet(s * 3.19, 3.3, 10.8, 1.58)
+      b(black, s * 2, 2.9, -10.46, 1.19, 1.6, 1.2)
+      g(white, s * 2, 3.2, -11.07, 0.8, 0.41, 0.04)
+    }
+    for (const z of [-4.4, 5.1]) {
+      b(black, 3, 8, z, 0.97, 3.2, 1)
+      b(skin, 4.27, 9.65, z, 7.5, 0.86, 1)
+      m.beam(gray, [2, 7, z], [7.87, 9.45, z], 0.17)
+      b(black, 7.62, 7.83, z, 0.21, 3.5, 0.21)
+      b(gray, 7.62, 6.15, z, 1.05, 0.58, 1)
+    }
+    for (let i = 0; i < 3; i++) m.tube(i === 1 ? gray : white, -2 + i, 7.18, 0.85, 0.5, 11, half)
+  } else if (id === 5) {
+    // Lenticular research saucer with an illuminated equatorial ring.
+    m.tube(dark, 0, 3.04, 0, 8.9, 4.1, 0, 0, 13.8, 64)
+    m.tube(skin, 0, 5.76, 0, 13.94, 1.8, 0, 0, 10.8, 64)
+    m.ring(c, 0, 4.93, 0, 13.83, 0.115, half, true)
+    m.ring(gray, 0, 6.65, 0, 10.71, 0.19, half)
+    m.ball(cabin, 0, 6.56, 0, 7.8, 3.89, 7.8)
+    for (let j = 0; j < 24; j++) {
+      const a = (j * Math.PI) / 12
+      const radial = (r: number) => [Math.sin(a) * r, Math.cos(a) * r]
+      const [x, z] = radial(10)
+      b(j % 3 ? gray : dark, x, 6.68, z, 0.36, 0.13, 4, 0, a)
+      const [u, v] = radial(13.77)
+      b(j % 3 ? plasma : blue, u, 5.35, v, 2.5, 0.17, 0.12, 0, a, 0, 0, true)
+      if (j % 3 === 0) m.beam(white, [x * 0.77, 6.7, z * 0.77], [x * 0.3, 10.21, z * 0.3], 0.13)
+    }
+    m.tube(white, 0, 10.23, 0, 3.38, 0.55, 0, 0, 2.64, 32)
+    bridge(5.26, -12.6, 2.7)
+    for (const s of sides) jet(s * 4, 3.66, 13.56, 1.44)
+  } else if (id === 6) {
+    // Long split bow, red armour plates, swept stabilisers and twin railguns.
+    m.put(
+      hull([
+        [-18, 4.1, 3.9, 1.9],
+        [-10, 4.35, 7.6, 3.05],
+        [17.3, 4.35, 7.6, 3.05],
+      ]),
+      skin,
+      0,
+      0,
+      0,
+    )
+    for (const s of sides) {
+      const x = s * 8.85
+      m.put(
+        hull([
+          [-21, 3.3, 1.22, 1.3],
+          [-9, 3.7, 2.54, 2.6],
+          [14, 4.34, 3.7, 3.5],
+          [19, 4, 3, 3],
+        ]),
+        dark,
+        x,
+        0,
+        0,
+      )
+      m.put(
+        foil(
+          [
+            [0, -8],
+            [s * 6, 16],
+            [0, 13],
+          ],
+          1,
+        ),
+        skin,
+        x,
+        4,
+        0,
+        half,
+      )
+      b(c, x, 6.52, -5, 1.44, 0.39, 23, -0.098)
+      b(gray, x, 6.52, -5, 2.17, 0.22, 23, -0.098)
+      b(black, s * 2.38, 7.58, 3, 2.12, 0.49, 19, 0, 0, 0, 0.19)
+      for (let j = 0; j < 14; j++)
+        b(j % 5 === 0 ? c : gray, s * 2.38, 7.92, -5.5 + j * 1.31, 1.88, 0.22, 0.75, 0.24)
+      b(dark, s * 2.15, 4.11, -18, 2.86, 1.13, 0.23)
+      g(plasma, s * 2.15, 4.13, -18.14, 2.32, 0.19, 0.08)
+      for (let i = 0; i < 4; i++) {
+        const z = -16 + i * 1.6
+        b(gray, x, 5.11, z, 2.06, 0.34, 0.45)
+        g(red, x, 5.37, z, 1.57, 0.07, 0.21)
+      }
+      for (let i = 0; i < 6; i++)
+        b(i === 3 ? c : skin, x, 7.3, 3 + i * 2.52, 6, 0.76, 2.29, -0.16, 0, 0, 0.18)
+      b(dark, s * 10, 9.3, 12, 1, 7, 5, -0.48, 0, -s * 0.27)
+      b(c, s * 10.83, 12, 10.56, 1.08, 0.68, 5.14, -0.48, 0, -s * 0.27)
+      jet(x, 4.15, 20.92, 2.72)
+      jet(s * 4.16, 4.65, 19.93, 1.67)
+      for (const dx of [-0.45, 0.45]) {
+        m.tube(black, x + dx, 5.18, -16, 0.38, 9.9, half)
+        m.ring(plasma, x + dx, 5.18, -20.98, 0.29, 0.06, 0, true)
+      }
+      for (let j = 0; j < 8; j++) g(c, s * 4.6, 7.44, -7 + j * 2.8, 1.5, 0.09, 0.27)
+    }
+    b(dark, 0, 7.5, 11, 2.36, 1.42, 6, 0, 0, 0, 0.24)
+    m.tube(gray, 0, 8.4, 9.5, 1.52, 0.57)
+    m.tube(dark, 0, 9.1, 9.5, 1.24, 1.07, 0, 0, 0.85)
+    m.tube(white, 0, 10.92, 9.5, 0.13, 3.3)
+    m.ball(red, 0, 12.61, 9.5, 0.21, 0.21, 0.21, true)
+    bridge(7.65, -12, 4.66)
+  } else {
+    // Deep-space ark, terraced bow, conservatory domes and container outriggers.
+    m.put(
+      hull([
+        [-28, 5.2, 5, 1.5],
+        [-21, 5.6, 10.9, 4.35],
+        [24, 5.6, 10.9, 4.35],
+      ]),
+      skin,
+      0,
+      0,
+      0,
+    )
+    b(dark, 0, 10.16, -1, 16, 0.69, 42, 0, 0, 0, 0.33)
+    for (const z of [-11, 3, 17]) {
+      m.tube(gray, 0, 10.48, z, 6.31, 0.77, 0, 0, 6.2, 32)
+      m.ball(0x216657, 0, 10.64, z, 5.8, 3.8, 5.8)
+      for (let j = 0; j < 8; j++) {
+        const a = (j * Math.PI) / 4
+        m.beam(
+          white,
+          [Math.sin(a) * 6, 10.83, z + Math.cos(a) * 6],
+          [Math.sin(a) * 2, 14.45, z + Math.cos(a) * 2],
+          0.15,
+        )
+      }
+      m.ring(c, 0, 10.87, z, 6, 0.12, half, true)
+      m.tube(white, 0, 14.47, z, 2.23, 0.42, 0, 0, 1.76, 24)
+      m.ring(c, 0, 14.66, z, 1.64, 0.075, half, true)
+    }
+    for (const s of sides) {
+      for (let j = 0; j < 6; j++) {
+        const z = -16 + j * 6.5
+        b(dark, s * 12.33, 5.1, z, 5.5, 7.71, 6.13, 0, 0, 0, 0.5)
+        for (let k = 0; k < 2; k++) {
+          b((j + k) % 3 ? skin : 0x64834f, s * 13.4, 3.5 + k * 3.19, z, 4.4, 3, 5.83, 0, 0, 0, 0.26)
+          for (let t = 0; t < 5; t++)
+            g(plasma, s * 15.625, 3.72 + k * 3.19, z - 1.84 + t * 0.91, 0.07, 0.48, 0.53)
+        }
+        b(gray, s * 10, 9.71, z, 2.52, 1.13, 6, 0, 0, 0, 0.16)
+      }
+      jet(s * 11.6, 5.74, 27.8, 4.2)
+      jet(s * 5, 4.64, 27, 2.27)
+      b(0x64834f, s * 6.46, 7.83, -22.41, 2.33, 2.21, 6.26, -0.37)
+      b(dark, s * 2.61, 5.4, -28.1, 4.26, 1.14, 0.28)
+      for (let j = 0; j < 4; j++) g(plasma, s * (1.04 + j * 0.91), 5.51, -28.26, 0.62, 0.39, 0.07)
+      for (let j = 0; j < 7; j++) {
+        const z = -19.1 + j * 6.5
+        b(gray, s * 13.27, 5.35, z, 5.07, 7.23, 0.21)
+        b(dark, s * 15.81, 5.41, z, 0.14, 6.13, 0.26)
+      }
+      for (const t of sides) {
+        b(dark, s * 12.95, 5.46 + t * 2.26, -19.36, 4.69, 1.41, 0.37)
+        for (let j = 0; j < 5; j++)
+          b(gray, s * (11.4 + j * 0.78), 5.46 + t * 2.26, -19.61, 0.47, 0.91, 0.22, 0, 0.21)
+      }
+      m.beam(gray, [s * 4.3, 4.2, -27.85], [s * 10.45, 4.2, -20.79], 0.33)
+      m.beam(c, [s * 4.3, 4.72, -27.85], [s * 10.45, 4.72, -20.79], 0.086, true)
+    }
+    bridge(9.3, -23.21, 6.24)
+  }
+  // Aft airlock and boarding lights.
+  b(dark, 0, 3.1, L - 2.38, 4.16, 4.7, 4.52, 0, 0, 0, 0.3)
+  b(gray, 0, 2.55, L - 0.1, 3.21, 3.89, 0.32)
+  b(black, 0, 2.57, L + 0.11, 2.62, 3.54, 0.15)
+  g(c, 0, 4.22, L + 0.21, 2.74, 0.15, 0.08)
+  for (const s of sides) {
+    g(c, s * 1.29, 2.6, L + 0.21, 0.09, 3.36, 0.08)
+    if (parked) {
+      for (const dz of [-0.54, 0.55]) {
+        const x = s * wing * 0.42,
+          z = L * dz
+        m.tube(gray, x, 1.55, z, 0.44, 3)
+        b(black, x, 0.23, z, 1.88, 0.46, 2.8)
+        m.beam(dark, [x, 0.45, z + 1], [x, 3.49, z - 1], 0.22)
+      }
+      b(c, s * 1.52, 0.45, L + 1.36, 0.16, 0.18, 2.88, 0.285)
+    }
+  }
+  if (parked) b(gray, 0, 0.35, L + 1.36, 3, 0.19, 2.88, 0.285)
+  const obj = m.done()
+  obj.name = ships[id][0]
+  if (parked) nameplate(obj, obj.name, c, 3.63, 0.54, 4.98, L + 0.2, false)
+  return obj
+}
 export function shuttle(id = 0, mode: 'land' | 'flight' | 'wreck' = 'land') {
+  if (id >= 4) return capitalShip(id, mode === 'land')
   const wreck = mode === 'wreck',
     scout = id === 1,
     cargo = id === 2,

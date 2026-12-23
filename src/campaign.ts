@@ -151,6 +151,7 @@ export function taskHint(s: Game) {
 
 export function taskTarget(s: Game, points: Point[]) {
   if (s.waypoint) return s.waypoint
+  if(s.tour>=0)return 'return'
   const cave = s.mode === 'land' ? insideCave(s.p, s.x, s.z) : undefined
   if (cave) {
     const cost = atMission(s) ? needs(s) : {}

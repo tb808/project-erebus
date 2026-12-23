@@ -26,6 +26,7 @@ export async function slot(id: number, s?: Game): Promise<Slot | undefined> {
 }
 // Version 1 stored eleven numeric stages. Keep completed chapters, gear and discoveries.
 export function migrate(s: Game) {
+  if (s.tour === undefined) s.tour = -1
   if (s.v === 2) {
     const previous: MissionId[] = [
       'mara',
@@ -111,6 +112,8 @@ export function validate(s: Game) {
     !ok(s.p, 6) ||
     !ok(s.gun, weapons.length) ||
     !ok(s.ship, ships.length) ||
+    !ok(s.tour + 1, ships.length + 1) ||
+    (s.tour !== -1 && s.mode !== 'station') ||
     !ok(s.step, story.length) ||
     s.step < access[s.p] ||
     (s.mode !== 'land' && s.step <= stepOf('air')) ||

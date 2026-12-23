@@ -1,5 +1,5 @@
 import * as T from 'three'
-import { Parts, weaponModel } from './models.ts'
+import { Parts, shuttle, weaponModel } from './models.ts'
 import type { Game } from './state.ts'
 import { worlds } from './data.ts'
 
@@ -210,7 +210,7 @@ export class Inspection {
   private size?: ResizeObserver
   private angle = 0.38
   private lastItem = ''
-  private mode: 'pilot' | 'item' | 'weapon' = 'pilot'
+  private mode: 'pilot' | 'item' | 'weapon' | 'ship' = 'pilot'
   private pitch = 0
   private zoom = 1
   private weaponId = -1
@@ -239,9 +239,22 @@ export class Inspection {
         this.scene.add(lamp)
       }
     }
-    if (weapon) {
-      if (this.mode !== 'weapon' || this.weaponId !== weapon.id) this.resetWeapon()
+    const ship = container.dataset.ship
+    if (ship !== undefined) {
+      if (this.mode !== 'ship') {
+        this.mode = 'ship'
+        this.resetView()
+      }
+      const mesh = shuttle(Number(ship), 'flight')
+      const bounds = new T.Box3().setFromObject(mesh)
+      mesh.position.copy(bounds.getCenter(new T.Vector3())).negate()
+      this.model = new T.Group()
+      this.model.add(mesh)
+      this.model.scale.setScalar(1.57 / bounds.getSize(new T.Vector3()).length())
+    } else if (weapon) {
+      const changed = this.mode !== 'weapon' || this.weaponId !== weapon.id
       this.mode = 'weapon'
+      if (changed) this.resetView()
       this.weaponId = weapon.id
       const mesh = weaponModel(weapon.id, weapon.mods)
       const bounds = new T.Box3().setFromObject(mesh)
@@ -280,16 +293,17 @@ export class Inspection {
     surface.onlostpointercapture = () => {
       drag = undefined
     }
-    surface.onwheel = weapon
-      ? (ev) => {
-          ev.preventDefault()
-          this.magnify(ev.deltaY > 0 ? -0.1 : 0.1)
-        }
-      : null
+    surface.onwheel =
+      weapon || ship !== undefined
+        ? (ev) => {
+            ev.preventDefault()
+            this.magnify(ev.deltaY > 0 ? -0.1 : 0.1)
+          }
+        : null
     container.onkeydown = (ev) => {
-      if (weapon && ['ArrowUp', 'ArrowDown', '+', '-', '0'].includes(ev.key)) {
+      if ((weapon || ship !== undefined) && ['ArrowUp', 'ArrowDown', '+', '-', '0'].includes(ev.key)) {
         ev.preventDefault()
-        if (ev.key === '0') this.resetWeapon()
+        if (ev.key === '0') this.resetView()
         else if (ev.key === '+' || ev.key === '-') this.magnify(ev.key === '+' ? 0.15 : -0.15)
         else this.rotate(0, ev.key === 'ArrowUp' ? -0.18 : 0.18)
         return
@@ -303,9 +317,9 @@ export class Inspection {
     this.draw()
   }
 
-  resetWeapon() {
-    this.angle = Math.PI / 2 - 0.24
-    this.pitch = 0.14
+  resetView() {
+    this.angle = this.mode === 'ship' ? 2.41 : Math.PI / 2 - 0.24
+    this.pitch = this.mode === 'ship' ? 0.39 : 0.14
     this.zoom = 1
     this.draw()
   }
@@ -317,7 +331,8 @@ export class Inspection {
 
   rotate(angle: number, tilt = 0) {
     this.angle += angle
-    if (this.mode === 'weapon') this.pitch = T.MathUtils.clamp(this.pitch + tilt, -Math.PI / 2, Math.PI / 2)
+    if (this.mode === 'weapon' || this.mode === 'ship')
+      this.pitch = T.MathUtils.clamp(this.pitch + tilt, -Math.PI / 2, Math.PI / 2)
     this.draw()
   }
 
@@ -363,7 +378,10 @@ export class Inspection {
     if (this.bufferSize.x !== w || this.bufferSize.y !== h) this.renderer.setSize(w, h, false)
     this.camera.aspect = w / h
     const distance = Math.max(1, 0.66 / this.camera.aspect)
-    if (this.mode === 'weapon') {
+    if (this.mode === 'ship') {
+      this.camera.position.set(0, 0, Math.max(2.45, 3.3 / this.camera.aspect) / this.zoom)
+      this.model.rotation.x = this.pitch
+    } else if (this.mode === 'weapon') {
       const fit = Math.max((this.weaponSize.z * 2.13) / this.camera.aspect, this.weaponSize.y * 2.46)
       this.camera.position.set(0, 0, fit / this.zoom)
       this.model.rotation.x = this.pitch

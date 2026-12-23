@@ -14,6 +14,8 @@ import {
   has,
   unlock,
   maxHull,
+  buyShip,
+  selectShip,
   type Game,
 } from './state.ts'
 import { slot, validate, type Slot } from './save.ts'
@@ -21,13 +23,15 @@ import type { Engine } from './engine.ts'
 import { KitMenu } from './kit-menu.ts'
 import { StarMenu } from './star-menu.ts'
 import { hall, stores } from './meridian.ts'
+import { berths, gallery, galleryWidth } from './showroom.ts'
+import { decks, boardingZ } from './decks.ts'
 import { currentOrbit, locked } from './system.ts'
 import { surfaceMap, mountSurfaceMap } from './surface-map.ts'
 import { expeditions } from './expeditions.ts'
 import { surfaceOres } from './geology.ts'
 export const el = (id: string) => document.getElementById(id)!
 function locationName(s: Game) {
-  if (s.mode === 'station') return 'Station Meridian'
+  if (s.mode === 'station') return s.tour >= 0 ? 'Meridian · ' + ships[s.tour][0] : 'Station Meridian'
   if (s.mode === 'space') {
     const orbit = currentOrbit(s)
     return orbit < 0 ? 'Erebus-System' : worlds[orbit].name + ' · Orbit'
@@ -81,8 +85,15 @@ const labels = [
   'Werkstatt',
   'Archiv',
   'Einsatz',
+  'Schiffshandel',
+  'Krankenstation',
 ]
 export class Interface {
+  private selectedShip = 0
+  showShip(id: number) {
+    this.selectedShip = id
+    this.open(24)
+  }
   panel = -1
   callbacks: (() => void)[] = []
   slots: (Slot | undefined)[] = []
@@ -219,12 +230,15 @@ export class Interface {
         },
         blocked || s.credits < n,
       )
-    const net = grid(s),
-      online = (id: number) => s.p === 0 && s.mode === 'land' && net.online(id)
+    const net = grid(s)
     const w = worlds[s.p],
       mission = story[s.step],
       near = e.near(),
       trade = e.canTrade()
+    const onboard = s.mode === 'cabin' && near?.kind === 'facility'
+    const online = (id: number) =>
+      (s.p === 0 && s.mode === 'land' && net.online(id)) ||
+      (onboard && ({ 3: 'shop', 4: 'lab', 5: 'arms' } as Record<number, string>)[id] === near.id)
     const inv = s.inv
     let html = '',
       nav = '',
@@ -250,9 +264,33 @@ export class Interface {
         '</div>'
     }
     if (i === 1 || i === 19 || i === 20) html = this.kit.inventory(e, b, update, i, go(21))
+    if (i === 25 && onboard && near.id === 'med') {
+      html = card(
+        'Medizinische Versorgung',
+        '<p>Die Behandlung verbraucht ein Heilkraut aus deinem Rucksack und stellt bis zu 50 Lebenspunkte wieder her.</p><small>Gesundheit ' +
+          Math.ceil(s.hp) +
+          ' / 100 · Heilkraut × ' +
+          count(inv, 'Heilkraut') +
+          '</small>',
+        b(
+          'Behandeln',
+          () => {
+            if (s.hp >= 100 || !pay(inv, { Heilkraut: 1 })) return
+            s.hp = Math.min(100, s.hp + 50)
+            update()
+          },
+          s.hp >= 100 || !count(inv, 'Heilkraut'),
+          'primary',
+        ),
+      )
+    }
     if (i === 21) {
       html =
-        '<p>Basisrezepte stehen immer zur Verfügung. Für komplexe Teile muss die Werkstatt auf Aether Strom haben.</p>'
+        '<p>' +
+        (onboard && near.id === 'shop'
+          ? 'Bordwerkstatt aktiv · Die Materialien kommen aus deinem Rucksack.'
+          : 'Basisrezepte stehen immer zur Verfügung. Komplexe Teile entstehen an der Bordwerkstatt oder in der aktiven Werkstatt auf Aether.') +
+        '</p>'
       recipes.forEach(([name, n, c, id]) => {
         html += row(
           name + ' × ' + n + '<small>' + price(c) + '</small>',
@@ -365,16 +403,40 @@ export class Interface {
         '</div>'
     }
     if (i === 4 && s.mode === 'land') html = surfaceMap(this)
-    if (i === 4 && s.mode === 'station') {
+    if (i === 4 && (s.tour >= 0 || s.mode === 'cabin')) {
+      const visiting = s.tour >= 0
+      const id = visiting ? s.tour : s.ship
+      const { w, d, walls } = decks[id]
+      const coords = (x: number, z: number) => `left:${50 + (50 * x) / w}%;top:${50 + (50 * z) / d}%`
+      const points = e.world.points
+      const destination = (q: (typeof points)[number]) => (q.kind === 'return' ? 'Hecktür' : q.name)
+      const mark = (target: string) => {
+        s.waypoint = target
+        this.close()
+      }
+      html = `<section class="station-plan onboard">
+        <div class="floor-plan">
+          ${walls.map(([x, z, width, depth]) => `<span style="${coords(x, z)};width:${(50 * width) / w}%;height:${(50 * depth) / d}%"></span>`).join('')}
+          ${points.map((q, j) => `<div style="${coords(q.pos.x, q.pos.z)}">${b('' + (j + 1), () => mark(q.id), false, s.waypoint === q.id ? 'primary' : '', destination(q) + ' markieren')}</div>`).join('')}
+          <i style="${coords(s.x, s.z)};transform:translate(-50%,-50%) rotate(${-s.yaw}rad)">▲</i>
+        </div>
+        <div><small>${visiting ? 'Besichtigung' : 'Bordplan'} · ${2 * d} m</small><h3>${ships[id][0]}</h3>
+        <p>${visiting ? 'Wähle einen Ort zum Markieren. Die Geräte kannst du nach dem Kauf an Bord deines aktiven Schiffs benutzen.' : 'Markiere ein Ziel und drücke dort E. Die Bordgeräte funktionieren auf allen Planeten.'}</p>
+        <div class="deck-targets">${points.map((q, j) => b(j + 1 + '　' + destination(q), () => mark(q.id), false, s.waypoint === q.id ? 'primary' : '')).join('')}</div>
+        ${visiting ? b('Zurück in Hangar 02', () => e.visitShip(-1), false, 'primary') : b('Sternenkarte', go(5))}
+        ${s.waypoint ? b('Markierung entfernen', () => mark('')) : ''}
+        </div></section>`
+    }
+    if (i === 4 && s.mode === 'station' && s.tour < 0) {
       const coords = (x: number, z: number) =>
-        `left:${50 + (100 * x) / hall.width}%;top:${50 + (100 * z) / hall.length}%`
-      const points = e.world.points.filter((q) => q.kind === 'shop' || q.kind === 'launch')
+        `left:${50 + (100 * x) / (z < hall.north ? galleryWidth(z) : hall.width)}%;top:${z < gallery.split ? (21 * (z - gallery.north)) / (gallery.split - gallery.north) : 21 + (79 * (z - gallery.split)) / (hall.south - gallery.split)}%`
+      const points = e.world.points.filter((q) => ['shop', 'launch', 'display', 'broker'].includes(q.kind))
       html = `<section class="station-plan"><div class="deck">
         <span class="atrium">◉</span>
         ${points
           .map(
             (q) =>
-              `<div style="${coords(q.pos.x, q.pos.z)}">${b(
+              `<div style="${q.kind === 'display' ? coords(berths[q.index].x, berths[q.index].z) : coords(q.pos.x, q.pos.z)}">${b(
                 q.name,
                 () => {
                   s.waypoint = q.id
@@ -387,8 +449,10 @@ export class Interface {
           .join('')}
         <i style="${coords(s.x, s.z)};transform:translate(-50%,-50%) rotate(${-s.yaw}rad)">▲</i>
       </div><div><small>Meridian / Deck 01</small><h3>Stationsplan</h3>
-      <p>Wähle einen Stand, um ihn im Basar zu markieren. Das Dreieck zeigt deine Position und Blickrichtung.</p>
-      <p>Im Freihandel kannst du Waren aus allen sechs Welten kaufen und verkaufen. In der Werft wechselst du dein Schiff.</p>
+      <p>Wähle einen Stand oder ein Schiff als Ziel. Das Dreieck zeigt deine Position und Blickrichtung.</p>
+      <h3>Hangar 02 · Schiffshandel</h3>
+      <p>Folge den goldenen Pfeilen nach Norden. Hinter den ersten vier Schiffen liegen die Grossschiffe auf den Plätzen 05 bis 08. Mit E öffnest du das Terminal oder steigst an der Heckrampe ein.</p>
+      <p>Im Freihandel findest du Waren aus allen sechs Welten. Die Werft bietet Reparaturen und Upgrades an.</p>
       <p>Geh zum Schiff in Hangar 01 und drücke E, um abzudocken.</p>
       ${
         s.waypoint
@@ -400,30 +464,7 @@ export class Interface {
       }
       </div></section>`
     }
-    if (i === 4 && s.mode === 'cabin') {
-      const pts =
-        e.world?.points.filter((q) => ['pilot', 'exit', 'cargo', 'planet', 'dock'].includes(q.kind)) || []
-      html =
-        '<div class="grid"><div class="map">' +
-        '<span style="left:50%;top:50%">' +
-        'Borddeck' +
-        '</span>' +
-        '</div><div><small>Navigationsziel</small>' +
-        [
-          b('Hauptmission', () => {
-            s.waypoint = ''
-            this.close()
-          }),
-          ...pts.map((q) =>
-            b(q.name, () => {
-              s.waypoint = q.id
-              this.close()
-            }),
-          ),
-          b('Sternenkarte', go(5)),
-        ].join(' ') +
-        '</div></div>'
-    }
+
     if (i === 5) html = this.starMenu.render(e)
     if (i === 6) {
       html =
@@ -485,7 +526,11 @@ export class Interface {
     }
     if (i === 7) {
       html =
-        '<p>Voraussetzung ist eine aktive Forschungsstation auf Aether. Entdeckte Technologien werden automatisch ausgerüstet.</p><div class="grid">' +
+        '<p>' +
+        (onboard && near.id === 'lab'
+          ? 'Bordlabor aktiv · Materialien aus dem Rucksack.'
+          : 'Nutze das Bordlabor oder eine aktive Forschungsstation auf Aether.') +
+        ' Entdeckte Technologien werden automatisch ausgerüstet.</p><div class="grid">' +
         research
           .map(([name, c, desc], j) =>
             card(
@@ -512,6 +557,69 @@ export class Interface {
           .join('') +
         '</div>'
     }
+    const shipAction = (id: number, canBuy: boolean, canSelect: boolean) => {
+      const [, , cap, , cost] = ships[id]
+      const owned = s.fleet.includes(id)
+      const overloaded = weight(s.cargo) > cap
+      return owned
+        ? b(
+            id === s.ship ? 'Aktiv' : overloaded ? 'Zu viel Fracht' : 'Als aktives Schiff wählen',
+            () => {
+              if (canSelect && selectShip(s, id)) {
+                if (s.mode === 'cabin')
+                  Object.assign(s, { x: 0, y: 0, z: boardingZ(id) - 0.65, yaw: 0, pitch: 0, waypoint: '' })
+                e.rebuild()
+                this.save()
+                update()
+              }
+            },
+            !canSelect || id === s.ship || overloaded,
+          )
+        : b(
+            'Kaufen · ' + cost + ' CR',
+            () => {
+              if (canBuy && buyShip(s, id)) {
+                this.save()
+                update()
+              }
+            },
+            !canBuy || s.credits < cost,
+            'primary',
+          )
+    }
+    if (
+      i === 24 &&
+      s.mode === 'station' &&
+      near &&
+      (['broker', 'catalog', 'display'].includes(near.kind) || near.id === 'yard')
+    ) {
+      const id = this.selectedShip
+      const bay = berths[id]
+      const [name, speed, cap, hull, cost] = ships[id]
+      const owned = s.fleet.includes(id)
+      html = `<section class="ship-shop">
+        ${s.tour < 0 ? `<div class="ship-tabs">${ships.map(([title], j) => b(title, () => this.showShip(j), false, j === id ? 'primary' : '')).join('')}</div>` : ''}
+        <div class="ship-view"><div>
+        <div class="inspection-stage ship-stage" data-ship="${id}" tabindex="0" aria-label="3D-Modell von ${name} · Pfeiltasten drehen, Plus und Minus zoomen"></div>
+        <div class="ship-controls"><small>Ziehen zum Drehen · Mausrad zum Zoomen</small><button data-zoom="out" aria-label="Verkleinern">−</button><button data-zoom="in" aria-label="Vergrössern">+</button><button data-reset>Zurücksetzen</button></div>
+        </div>
+        <div class="ship-details">
+        <small>Hangar 02　/　Platz 0${id + 1} · ${bay.role}</small>
+        <h3>${name}</h3><p>${bay.description}</p>
+        <dl><dt>Borddeck</dt><dd>${2 * decks[id].d} × ${+(2 * decks[id].w).toFixed(2)} m</dd><dt>Schub</dt><dd>${speed.toLocaleString('de-CH')} ×</dd><dt>Frachtraum</dt><dd>${cap} kg</dd><dt>Hülle</dt><dd>${hull}</dd></dl>
+        ${b(s.tour >= 0 ? 'Zurück in Hangar 02' : 'Innen besichtigen', () => e.visitShip(s.tour >= 0 ? -1 : id), false, 'primary')}
+        ${shipAction(id, true, true)}
+        <small>${owned ? 'In deiner Flotte' : s.credits < cost ? 'Noch ' + (cost - s.credits) + ' CR bis zum Kauf' : 'Kauf fügt das Schiff deiner Flotte hinzu.'}</small>
+        ${
+          s.tour < 0
+            ? b('Stellplatz markieren', () => {
+                s.waypoint = 'display' + id
+                this.close()
+              })
+            : ''
+        }
+        </div></div></section>`
+    }
     if (i === 8) {
       const access = trade || s.mode === 'cabin' || near?.id === 'ship' || near?.kind === 'launch'
       html =
@@ -520,22 +628,13 @@ export class Interface {
         ' / ' +
         maxHull(s) +
         '</p>'
+      if (s.mode === 'station' && near?.id === 'yard')
+        html += b('Schiffshandel · Hangar 02', () => this.showShip(s.ship), false, 'primary')
       ships.forEach(
-        ([name, speed, cap, hull, cost], j) =>
+        ([name, speed, cap, hull], j) =>
           (html += row(
             name + '<small>' + speed + '× Schub · ' + cap + ' kg · ' + hull + ' Hülle</small>',
-            s.fleet.includes(j)
-              ? b(
-                  j === s.ship ? 'Aktiv' : 'Wechseln',
-                  () => {
-                    s.ship = j
-                    s.hull = maxHull(s)
-                    e.rebuild()
-                    update()
-                  },
-                  !access || j === s.ship || weight(s.cargo) > cap,
-                )
-              : buy(cost, () => s.fleet.push(j), undefined, !trade),
+            shipAction(j, trade, access),
           )),
       )
       ;['Hauptantrieb +40 %', 'Panzerung +70', 'Doppellaser'].forEach(
@@ -772,7 +871,7 @@ export class Interface {
       )
     const inGame = e.playing && i !== 16
     if (inGame) {
-      const active = ({ 19: 8, 20: 6, 11: 6, 21: 1 } as Record<number, number>)[i] ?? i
+      const active = ({ 19: 8, 20: 6, 11: 6, 21: 1, 24: 8 } as Record<number, number>)[i] ?? i
       const key: Record<number, string> = { 1: 'I', 3: 'J', [s.mode === 'space' ? 5 : 4]: 'M', 0: 'Esc' }
       const navItem = (j: number, mark: string) =>
         b(
@@ -811,7 +910,7 @@ export class Interface {
     menu.innerHTML = inGame
       ? `<section class="panel console-panel">${nav}<div class="console-page">
           <header>
-            <div class="console-heading"><small>${locationName(s)}</small><h2>${i === 4 && s.mode === 'station' ? 'Basar' : labels[i]}</h2></div>
+            <div class="console-heading"><small>${locationName(s)}</small><h2>${i === 4 && s.mode === 'station' ? (s.tour >= 0 ? 'Borddeck' : 'Basar') : labels[i]}</h2></div>
             <div class="console-balance"><small>Guthaben</small><b>${s.credits.toLocaleString('de-CH')} CR</b></div>
             ${close}
           </header>

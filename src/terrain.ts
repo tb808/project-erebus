@@ -431,6 +431,8 @@ export function* terrain(
       if (i && i % 256 === 0) yield
       obj.rotation.set(0, rand() * 6.28, 0)
       const k = fn(i)
+      // Leave the landing lift clear without changing subsequent seeded placements.
+      if (geo === grass && Math.hypot(obj.position.x + 10, obj.position.z - 8) < 3.65) continue
       if (k === undefined || clearApproach(p, obj.position.x, obj.position.z)) continue
       obj.updateMatrix()
       mesh.setMatrixAt(j, obj.matrix)

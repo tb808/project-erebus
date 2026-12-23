@@ -3,6 +3,7 @@ import { Parts, blue, dark, gray, white, black, orange, nameplate, shuttle, weap
 import { person, pose } from './characters.ts'
 import { planetMaterial } from './orbit.ts'
 import type { World } from './world.ts'
+import { showroom } from './showroom.ts'
 
 const gold = 0xffbf62,
   mint = 0x57ffd1,
@@ -144,18 +145,20 @@ function kiosk(index: number) {
   return obj
 }
 
-export const hall = { width: 30, length: 80, entry: 19, launch: 23 }
+export const hall = { width: 30, north: -40, south: 40, entry: 19, launch: 23 }
 export function bazaar(world: World) {
   const m = new Parts()
   const scene = world.scene
   const c = 0x344257
   scene.background = new T.Color(0x040919)
   world.hemi.intensity = 1.4
-  world.sun.position.set(-12, 42, 19)
   world.sun.intensity = 1.95
   world.sun.castShadow = !!world.cfg.shadow
   world.sun.shadow.mapSize.setScalar(world.cfg.shadow === 2 ? 2048 : 1024)
-  Object.assign(world.sun.shadow.camera, { left: -38, right: 38, top: 45, bottom: -45, near: 1, far: 105 })
+  world.sun.position.set(-12, 56, -9)
+  world.sun.target.position.z = -30
+  Object.assign(world.sun.shadow.camera, { left: -66, right: 66, top: 84, bottom: -84, near: 1, far: 155 })
+  world.sun.shadow.camera.updateProjectionMatrix()
   world.sun.shadow.normalBias = 0.03
   world.sun.shadow.bias = -0.0002
   for (const z of [-25, -8, 10, 29]) {
@@ -171,8 +174,10 @@ export function bazaar(world: World) {
   for (const j of sides) {
     m.box(dark, 14.86 * j, 2.5, 0, 0.28, 5, 80)
     m.pane(14.82 * j, 7, 0, 80, 4, half)
-    m.box(dark, 0, 1, j * 39.92, 30, 2, 0.25)
-    m.pane(0, 8, 39.77 * j, 30, 12)
+    if (j > 0) {
+      m.box(dark, 0, 1, 39.92, 30, 2, 0.25)
+      m.pane(0, 8, 39.77, 30, 12)
+    }
     for (const x of [3.1, 6.35]) {
       m.glow(x > 4 ? gold : blue, j * x, 0.009, 0, 0.07, 0.014, 79)
       m.box(black, j * (x + 0.13), 0.008, 0, 0.12, 0.012, 79)
@@ -198,12 +203,29 @@ export function bazaar(world: World) {
     m.box(gray, 0, 13.15, z, 10, 0.34, 0.5)
   }
   // Landing pad and transfer gate
-  const ship = shuttle(world.s.ship)
+  const external = world.s.ship >= 4
+  const ship = shuttle(world.s.ship, external ? 'flight' : 'land')
   ship.rotation.y = Math.PI
-  ship.position.set(0, 0.06, 30)
+  ship.position.set(0, external ? -1 : 0.06, external ? 72 : 30)
   scene.add(ship)
-  world.block(0, 30, 6, 11, 4)
-  world.block(0, 30, 16, 6, 3)
+  if (external) {
+    ship.rotation.y = Math.PI * 0.77
+    m.tube(dark, 0, 0.12, 27, 3.5, 0.24, 0, 0, 3.5, 32)
+    m.ring(blue, 0, 0.25, 27, 3.2, 0.09, half, true)
+    for (const side of sides) {
+      m.box(gray, 2.4 * side, 2, 26, 0.45, 4, 0.9)
+      m.glow(gold, 2.4 * side, 2, 25.52, 0.1, 3.9, 0.08)
+      world.block(2.4 * side, 26, 0.45, 0.9, 4)
+    }
+    const plate = new T.Group()
+    nameplate(plate, 'Aussendock  /  ' + ship.name, gold, 5.8, 0.83, 4.08, 0, false)
+    plate.position.z = 25.5
+    plate.rotation.y = Math.PI
+    scene.add(plate)
+  } else {
+    world.block(0, 30, 6, 11, 4)
+    world.block(0, 30, 16, 6, 3)
+  }
   m.ring(gold, 0, 0.025, 30, 9, 0.09, half, true)
   m.box(dark, 0, 6.2, 18, 30, 1.8, 1)
   const sign = new T.Group()
@@ -266,6 +288,7 @@ export function bazaar(world: World) {
         )
       }
     }
+  const tour = showroom(world, m)
   const hallMesh = m.done()
   // Keep the canopy from blocking the station's overhead lighting.
   hallMesh.traverse((mesh) => (mesh.castShadow = false))
@@ -277,6 +300,7 @@ export function bazaar(world: World) {
     return guest
   })
   return (time: number) => {
+    tour(time)
     globe.rotation.y = time * 0.17
     for (const [i, guest] of guests.entries()) {
       const a = time * 0.06 + (i * Math.PI) / 5

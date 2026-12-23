@@ -126,6 +126,10 @@ export const ships = [
   ['Vega Scout', 1.65, 85, 130, 3800],
   ['Atlas Cargo', 0.9, 300, 160, 5500],
   ['Vanguard AX', 1.35, 90, 250, 8000],
+  ['Orka 22', 1.08, 220, 195, 6400],
+  ['Lyra Nova', 1.25, 165, 185, 8900],
+  ['Mistral', 1.05, 460, 370, 12500],
+  ['Arche VII', 0.78, 950, 520, 16900],
 ] as const
 export const buildings: [string, Stock, number, string][] = [
   ['Wohnmodul', { Eisen: 4, Kupfer: 2 }, 0, 'Schutz, Erholung und Sauerstoff'],

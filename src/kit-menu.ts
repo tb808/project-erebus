@@ -86,7 +86,7 @@ export class KitMenu {
       menu.querySelector('[data-rotate="right"]')?.addEventListener('click', () => this.preview.rotate(0.48))
       menu.querySelector('[data-zoom="in"]')?.addEventListener('click', () => this.preview.magnify(0.2))
       menu.querySelector('[data-zoom="out"]')?.addEventListener('click', () => this.preview.magnify(-0.2))
-      menu.querySelector('[data-reset]')?.addEventListener('click', () => this.preview.resetWeapon())
+      menu.querySelector('[data-reset]')?.addEventListener('click', () => this.preview.resetView())
     } else {
       this.preview.addThumbnails(menu.querySelectorAll<HTMLElement>('[data-thumbnail]'))
     }
@@ -437,7 +437,7 @@ export class KitMenu {
           ${action}</div>`
         })
         .join('')}
-      <div class="bench-footer"><p class="kit-note">${workshop ? 'Einbau beim Kauf · Nur für diese Waffe' : 'Kauf am Handelsposten oder in einer aktiven Waffenwerkstatt.'}</p>
+      <div class="bench-footer"><p class="kit-note">${workshop ? 'Einbau beim Kauf · Nur für diese Waffe' : 'Kauf am Handelsposten oder in einer Waffenwerkstatt an Bord oder auf Aether.'}</p>
       ${
         this.trial.size
           ? b(

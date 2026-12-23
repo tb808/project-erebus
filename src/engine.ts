@@ -48,6 +48,8 @@ import { landLimit, expeditions, survey } from './expeditions.ts'
 import { Sound } from './audio.ts'
 import { Interface, el } from './ui.ts'
 import { hall } from './meridian.ts'
+import { berths, gallery, galleryWidth } from './showroom.ts'
+import { decks, boardingZ } from './decks.ts'
 import {
   constrainFlight,
   course,
@@ -184,6 +186,8 @@ export class Engine {
       worlds[data.p].name,
       data,
       (world) => {
+        // Added equipment may occupy the saved position in an older cabin.
+        if ((data.mode === 'cabin' || data.tour >= 0) && world.solid(data.x, data.z, data.y)) data.x = 0
         // A save from before the expansion may now be inside a wall.
         if (data.mode === 'land') {
           const town = communities[data.p].find(
@@ -217,7 +221,7 @@ export class Engine {
   private surfaceKey(s: Game) {
     // Moving, adding or removing a module changes the surface geometry.
     const layout = s.base.map(({ id, x, z, turn }) => [id, x, z, turn])
-    return JSON.stringify([s.p, s.ship, this.cfg.density, this.cfg.shadow, layout])
+    return JSON.stringify([s.mode, s.p, s.ship, this.cfg.density, this.cfg.shadow, layout])
   }
   private installWorld(world: World, parkSurface = false) {
     if (this.world && this.world !== world) {
@@ -258,11 +262,13 @@ export class Engine {
         : kind === 'dock'
           ? meridian.center
           : kind === 'board'
-            ? new V(-10, 1.6, 8.2)
+            ? next.tour >= 0
+              ? new V(berths[next.tour].x, 1.6, berths[next.tour].z)
+              : new V(-10, 1.6, 8.2)
             : kind === 'exit'
-              ? new V(0, 1.6, 5)
+              ? new V(0, 1.6, decks[this.s.tour >= 0 ? this.s.tour : this.s.ship].d)
               : kind === 'launch'
-                ? new V(0, 2.05, -4.5)
+                ? new V(0, 2.05, -decks[this.s.ship].d)
                 : kind === 'undock'
                   ? new V(0, 1.45, hall.launch + 3)
                   : undefined
@@ -589,7 +595,7 @@ export class Engine {
           break
         case 'Space':
           if (
-            (s.mode === 'land' || s.mode === 'station') &&
+            (s.mode === 'land' || (s.mode === 'station' && s.tour < 0)) &&
             s.stamina > 7 &&
             s.y <= this.world.floor(s.x, s.z, s.y) + 0.06
           ) {
@@ -635,10 +641,16 @@ export class Engine {
           'shop',
           'wreck',
           'cargo',
+          'facility',
           'pilot',
           'exit',
           'dock',
           'launch',
+          'display',
+          'broker',
+          'ramp',
+          'return',
+          'catalog',
           'planet',
           'survey',
           'resident',
@@ -648,6 +660,9 @@ export class Engine {
       )
         continue
       const d = Math.hypot(q.pos.x - s.x, q.pos.z - s.z, s.mode === 'space' ? q.pos.y - s.y : 0)
+      if (q.kind === 'facility' || (s.mode === 'cabin' && q.kind === 'cargo' && s.ship !== 0)) {
+        if (d > 2.15 || !this.world.clear(new V(s.x, 1.56, s.z), new V(q.pos.x, 1.56, q.pos.z))) continue
+      }
       if (q.cave && insideCave(s.p, s.x, s.z)?.id !== q.cave) continue
       if (q.activity) {
         if (d >= 3.1 || Math.abs(q.pos.y - s.y) > 1.5 || q.activity === 'Schlafen') continue
@@ -663,6 +678,9 @@ export class Engine {
               dock: meridian.range,
               planet: planets[q.index]?.range,
               launch: 3.6,
+              display: 3.7,
+              return: 2.4,
+              catalog: 2.8,
               site: 3.8,
               ore: 3.4,
               pilot: 2.6,
@@ -848,11 +866,25 @@ export class Engine {
       case 'cargo':
         this.ui.open(19)
         break
+      case 'facility':
+        if (s.mode === 'cabin') this.ui.open(q.index)
+        break
       case 'dock':
         this.travel('station', s.p)
         break
       case 'launch':
         this.travel('space', s.p)
+        break
+      case 'display':
+      case 'broker':
+      case 'catalog':
+        this.ui.showShip(q.kind === 'broker' ? s.ship : q.index)
+        break
+      case 'ramp':
+        this.visitShip(q.index)
+        break
+      case 'return':
+        this.visitShip(-1)
         break
       case 'planet':
         this.travel('land', q.index)
@@ -915,6 +947,41 @@ export class Engine {
       }
     }
   }
+  visitShip(id: number) {
+    const current = this.s
+    if (this.transition || current.mode !== 'station' || (id < 0 && current.tour < 0)) return
+    const entering = id >= 0
+    const berth = berths[entering ? id : current.tour]
+    if (!berth) return
+    if (this.paused) this.ui.close()
+    const next = structuredClone(current)
+    Object.assign(next, {
+      tour: id,
+      waypoint: '',
+      x: entering ? 0 : berth.ramp,
+      z: entering ? boardingZ(id) : berth.z,
+      y: 0,
+      pitch: 0,
+      yaw: entering ? 0 : (berth.side * Math.PI) / 2,
+    })
+    const done = () => {
+      this.ui.save()
+      if (!entering) this.notify('Hangar 02 · ' + berth.name)
+    }
+    if (!this.renderer) {
+      this.s = next
+      this.rebuild()
+      done()
+      return
+    }
+    void this.changeScene(
+      entering ? 'board' : 'exit',
+      entering ? berth.name : 'Hangar 02',
+      next,
+      undefined,
+      done,
+    )
+  }
   setCourse(body: Destination) {
     if (this.s.mode !== 'space') return
     if (locked(this.s, body.index)) return this.notify(lockReason(body.index))
@@ -941,10 +1008,11 @@ export class Engine {
     s.waypoint = ''
     s.p = p
     s.mode = mode
+    s.tour = -1
     s.rover = false
     s.y = s.pitch = s.yaw = 0
     s.x = mode === 'land' ? -7.3 : 0
-    s.z = mode === 'land' ? 12.8 : mode === 'cabin' ? 2.6 : 0
+    s.z = mode === 'land' ? 12.8 : mode === 'cabin' ? boardingZ(s.ship) - 0.65 : 0
     if (mode === 'space') placeShip(s, from === 'station' ? meridian : planets[p])
     if (mode === 'station') {
       s.z = hall.entry
@@ -988,7 +1056,7 @@ export class Engine {
         this.notify(
           from === 'station'
             ? 'Hangar 01 · E zum Abdocken'
-            : 'Willkommen auf Meridian · M für den Stationsplan',
+            : 'Meridian · Schiffshandel in Hangar 02 · M für den Stationsplan',
         )
       else if (kind === 'undock') this.notify('Von Meridian abgedockt · M für Flugziele')
       else
@@ -1148,7 +1216,8 @@ export class Engine {
       if (enemy) {
         this.hit = 0.17
         enemy.hp -=
-          (space ? (s.up.includes(2) ? 52 : 26) * (s.ship === 3 ? 1.6 : 1) : power) * (crit ? 1.6 : 1)
+          (space ? (s.up.includes(2) ? 52 : 26) * (s.ship === 3 || s.ship === 6 ? 1.6 : 1) : power) *
+          (crit ? 1.6 : 1)
         enemy.alert = 10
         if (enemy.hp <= 0) {
           enemy.mesh.visible = false
@@ -1305,15 +1374,27 @@ export class Engine {
       .multiplyScalar(speed * dt)
     if (!this.world.solid(s.x + delta.x, s.z, s.y)) s.x += delta.x
     if (!this.world.solid(s.x, s.z + delta.z, s.y)) s.z += delta.z
-    const station = s.mode === 'station'
-    const width = land ? landLimit : station ? hall.width / 2 - 0.65 : 1.88
-    const length = land ? landLimit : station ? hall.length / 2 - 0.65 : 0
+    const station = s.mode === 'station' && s.tour < 0
+    const deck = decks[s.tour >= 0 ? s.tour : s.ship]
+    const width = land
+      ? landLimit
+      : station
+        ? (s.z < hall.north ? galleryWidth(s.z) : hall.width) / 2 - 0.65
+        : deck.w - 0.56
     s.x = clamp(s.x, -width, width)
-    s.z = clamp(s.z, length ? -length : -3.36, length || 4.41)
+    s.z = land
+      ? clamp(s.z, -landLimit, landLimit)
+      : station
+        ? clamp(s.z, gallery.north + 0.65, hall.south - 0.65)
+        : clamp(s.z, -deck.d + 2.04, deck.d - 0.99)
     const floor = this.world.floor(s.x, s.z, s.y)
     const room = this.world.inside(s.x, s.z, s.y)
-    this.vy -= dt * 16 * (station ? 1 : worlds[s.p].g)
+    this.vy -= dt * 16 * (land ? worlds[s.p].g : 1)
     s.y += this.vy * dt
+    if (!land && !station && s.y > deck.height - 2) {
+      s.y = deck.height - 2
+      this.vy = 0
+    }
     if (room) {
       const ceiling = room.house.y + (room.floor + 1) * storey - 2.02
       if (s.y > ceiling) {
@@ -1519,11 +1600,17 @@ export class Engine {
       title = 'E · Auf ' + q.name + ' landen'
     else if (space && q?.kind === 'dock' && storyNow.id === 'freight') title = 'E · An Meridian andocken'
     const cave = s.mode === 'land' && insideCave(s.p, s.x, s.z)
-    const hint = cave ? 'F Licht · Q Erz orten · 2 Multitool · E abbauen' : taskHint(s)
+    if (s.tour >= 0) title = ships[s.tour][0] + ' · Besichtigung'
+    const hint =
+      s.tour >= 0
+        ? 'M Bordplan · E am Cockpit für Schiffsdaten · E an der Hecktür zum Ausstieg'
+        : cave
+          ? 'F Licht · Q Erz orten · 2 Multitool · E abbauen'
+          : taskHint(s)
     set(
       'objective',
       '<small>' +
-        chapters[storyNow.chapter] +
+        (s.tour >= 0 ? 'Meridian · Hangar 02' : chapters[storyNow.chapter]) +
         ' · J Journal</small>' +
         title +
         (hint ? '<div class="task-hint">' + hint + '</div>' : ''),
@@ -1545,7 +1632,8 @@ export class Engine {
     set(
       'place',
       station
-        ? 'Meridian · ' + (s.z > 18 ? 'Hangar 01' : 'Basar')
+        ? 'Meridian · ' +
+            (s.tour >= 0 ? 'Borddeck' : s.z > 18 ? 'Hangar 01' : s.z < hall.north ? 'Hangar 02' : 'Basar')
         : space
           ? q?.kind === 'planet'
             ? q.name + ' · Orbit'
@@ -1622,6 +1710,11 @@ export class Engine {
       ore: 'Abbauen',
       dock: 'Andocken',
       launch: 'Abdocken',
+      display: 'Schiff ansehen / kaufen',
+      broker: 'Schiffsladen öffnen',
+      ramp: 'Innen besichtigen',
+      catalog: 'Schiffsdaten',
+      return: 'Aussteigen',
       planet:
         q && locked(s, q.index)
           ? 'Route gesperrt'
@@ -1630,6 +1723,7 @@ export class Engine {
             : 'Landen',
       base: 'Benutzen',
       cargo: 'Öffnen',
+      facility: 'Benutzen',
       wreck: 'Bergen',
       survey: q && s.logs.includes(q.id) ? 'O₂ auffüllen' : 'Erkunden',
       resident: 'Sprechen · ' + q?.activity,
@@ -1654,8 +1748,12 @@ export class Engine {
             (this.auto ? 'Kurs abbrechen' : 'Meridian') +
             '　 M Sternenkarte　 E Landen'
         : station
-          ? 'WASD Gehen　 Shift Sprint　 E Interaktion　 M Stationsplan　 I Inventar'
-          : 'E Interaktion　 Q Scan　 I Inventar　 J Journal　 M Karte　 B Bauen　 Esc Pause',
+          ? s.tour >= 0
+            ? 'WASD Besichtigen　 E Interaktion　 M Bordplan'
+            : 'WASD Gehen　 Shift Sprint　 E Interaktion　 M Stationsplan　 Hangar 02 · Schiffshandel'
+          : s.mode === 'cabin'
+            ? 'WASD Gehen　 E Benutzen　 M Bordplan　 I Inventar　 Esc Pause'
+            : 'E Interaktion　 Q Scan　 I Inventar　 J Journal　 M Karte　 B Bauen　 Esc Pause',
     )
     set('reticle', this.hit > 0 ? '<em>×</em>' : this.aim ? '·' : '+')
     el('damage').style.opacity = String(this.hurt)
@@ -1713,7 +1811,12 @@ export class Engine {
       const enemy = this.world.enemies.find((a) => a.id === p.id)
       const important =
         (station
-          ? p.kind === 'launch' || d < 6
+          ? (p.kind === 'launch' && s.z > -40) ||
+            p.kind === 'return' ||
+            (p.kind === 'broker' && s.z < -22) ||
+            (p.kind === 'ramp' && d < 11) ||
+            (p.kind === 'display' && d < 14) ||
+            (!['catalog', 'exhibit'].includes(p.kind) && d < 6)
           : ['ship', 'dock', 'planet', 'pilot', 'exit', 'cargo', 'shop'].includes(p.kind)) ||
         (p.kind === 'vendor' && d < 28) ||
         (p.kind === 'contact' && d < 14) ||

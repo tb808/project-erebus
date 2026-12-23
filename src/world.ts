@@ -15,6 +15,8 @@ import { landmark, fieldBeacon, stoneGate, crystals } from './landmarks.ts'
 import { expeditions, landLimit, nearbySite, type Site } from './expeditions.ts'
 import { planetMaterial, sunMaterial } from './orbit.ts'
 import { bazaar, stationHull } from './meridian.ts'
+import { cockpitWindow, outfit, buildDeck } from './outfitting.ts'
+import { decks } from './decks.ts'
 import { planets, meridian, starRadius, arrival, locked } from './system.ts'
 import { buildings, worlds, ships } from './data.ts'
 import { daylight, localHour, storm, type Game, type settings } from './state.ts'
@@ -122,7 +124,8 @@ export class World {
       }
   }
   private *build() {
-    if (this.s.mode === 'space' || this.s.mode === 'station') yield* this.space()
+    if (this.s.mode === 'station' && this.s.tour >= 0) this.cabin()
+    else if (this.s.mode === 'space' || this.s.mode === 'station') yield* this.space()
     else if (this.s.mode === 'cabin') this.cabin()
     else yield* this.land()
   }
@@ -333,12 +336,41 @@ export class World {
     this.sun.shadow.normalBias = 0.036
     this.sun.shadow.bias = -0.00023
     this.landscape = yield* terrain(this.scene, p, this.cfg.density, this.terrainBlock)
-    const shipObj = shuttle(ship)
-    shipObj.position.set(-10, 0, 4)
-    this.scene.add(shipObj)
-    this.block(-10, 4, 7.2, 9.4, 3.4)
-    this.block(-10, -1.45, 2.43, ship === 1 ? 3.8 : 2.13, 2.3, 0)
-    if (ship === 2) for (const side of [-1, 1]) this.block(-10 + side * 4.1, 4.25, 1.76, 5.4, 2.19, 1)
+    const shipObj = shuttle(ship, ship >= 4 ? 'flight' : 'land')
+    if (ship >= 4) {
+      // Hold above the landing site so the large footprint never deletes a base or blocks a mission.
+      const dz = 8 - decks[ship].bow
+      let y = 25
+      const { wing, bow } = decks[ship]
+      for (const obstacle of this.obstacles(-10, dz, wing, bow)) {
+        if (Math.abs(obstacle.x + 10) < wing + obstacle.w && Math.abs(obstacle.z - dz) < bow + obstacle.d)
+          y = Math.max(y, obstacle.base + obstacle.h + 3)
+      }
+      shipObj.position.set(-10, y, dz)
+      this.scene.add(shipObj)
+      const lift = new Parts()
+      const c = decks[ship].accent
+      lift.tube(dark, -10, 0.12, 8, 2.32, 0.24, 0, 0, 2.32, 32)
+      lift.ring(c, -10, 0.25, 8, 2.18, 0.055, Math.PI / 2, true)
+      for (const s of [-1, 1]) {
+        lift.box(gray, -10 + s * 1.65, 1.72, 8, 0.4, 3.44, 0.64)
+        lift.glow(c, -10 + s * 1.65, 1.75, 8.34, 0.12, 3.32, 0.08)
+        lift.glow(c, -10 + s * 1.45, (y + 1) / 2, 7, 0.055, y + 1, 0.055)
+      }
+      lift.box(dark, -10, 3.55, 8, 4.1, 0.71, 0.69)
+      this.scene.add(lift.done())
+      const pad = new T.Group()
+      nameplate(pad, 'Bordlift  /  ' + ships[ship][0], c, 3.9, 0.57, 3.55, 8.36, false)
+      pad.position.x = -10
+      this.scene.add(pad)
+      this.block(-10, 8, 3.8, 0.72, 3.9)
+    } else {
+      shipObj.position.set(-10, 0, 4)
+      this.scene.add(shipObj)
+      this.block(-10, 4, 7.2, 9.4, 3.4)
+      this.block(-10, -1.45, 2.43, ship === 1 ? 3.8 : 2.13, 2.3, 0)
+      if (ship === 2) for (const side of [-1, 1]) this.block(-10 + side * 4.1, 4.25, 1.76, 5.4, 2.19, 1)
+    }
     this.point('ship', ships[ship][0], -10, 10, new T.Group())
     this.room(0, -77, -1)
     const poi = landmark(p)
@@ -853,10 +885,14 @@ export class World {
   }
   cabin() {
     const m = new Parts()
-    const accent = [orange, 0xffbb32, 0x67b9c9, red][this.s.ship]
+    const visiting = this.s.mode === 'station'
+    const id = visiting ? this.s.tour : this.s.ship
+    if (id > 0) return buildDeck(this, id, visiting)
+    const accent = decks[id].accent
+    outfit(this, m)
     for (let i of [-1, 1]) {
       m.box(gray, i * 2.44, 1.5, 0, 0.24, 3.5, 11)
-      m.box(dark, 0, 1.5, i * 5.4, 5, 3.5, 0.23)
+      if (!visiting || i > 0) m.box(dark, 0, 1.5, i * 5.4, 5, 3.5, 0.23)
       for (let j = -5; j <= 5; j++) {
         m.box(white, i * 2.32, 1.88, j, 0.12, 2.1, 0.95)
         m.box(dark, i * 2.26, 1.8, j, 0.13, 0.64, 0.85)
@@ -866,18 +902,20 @@ export class World {
       }
     }
     m.box(dark, 0, 3.2, 0, 5, 0.2, 11)
-    m.box(0x32648b, 0, 2, -5.2, 3.8, 1.67, 0.1)
-    m.box(black, 0, 1, -4.57, 3.4, 0.9, 1.23, 0.28)
-    for (let i = -2; i <= 2; i++) m.glow(blue, i * 0.59, 1.34, -3.97, 0.49, 0.22, 0.03)
+    if (visiting) cockpitWindow(this, m, id)
+    else m.box(0x32648b, 0, 2, -5.2, 3.8, 1.67, 0.1)
+    const instruments = new Parts()
+    instruments.box(black, 0, 1, -4.57, 3.4, 0.9, 1.23, 0.28)
+    for (let i = -2; i <= 2; i++) instruments.glow(blue, i * 0.59, 1.34, -3.97, 0.49, 0.22, 0.03)
     for (const s of [-1, 1]) {
       m.beam(gray, [s * 1.28, 2.87, -5.04], [s * 0.97, 1.28, -5.04], 0.068)
-      m.box(dark, s * 0.94, 1.64, -4.44, 1.02, 0.65, 0.16, -0.25)
-      m.glow(0x0d2e40, s * 0.94, 1.64, -4.32, 0.92, 0.55, 0.08)
+      instruments.box(dark, s * 0.94, 1.64, -4.44, 1.02, 0.65, 0.16, -0.25)
+      instruments.glow(0x0d2e40, s * 0.94, 1.64, -4.32, 0.92, 0.55, 0.08)
       for (let j = 0; j < 6; j++) {
         const x = s * 0.94 + (j - 2.5) * 0.13
         const h = 0.21 + Math.cos(j * 2 + s) * 0.11
-        m.glow(j === 4 ? accent : blue, x, 1.45 + h / 2, -4.27, 0.068, h, 0.024)
-        m.box(j % 3 ? gray : accent, x, 1.19, -3.88, 0.091, 0.067, 0.11)
+        instruments.glow(j === 4 ? accent : blue, x, 1.45 + h / 2, -4.27, 0.068, h, 0.024)
+        instruments.box(j % 3 ? gray : accent, x, 1.19, -3.88, 0.091, 0.067, 0.11)
       }
       m.box(accent, s * 2.226, 2.24, 0, 0.074, 0.077, 10.3)
       for (const z of [-3.44, -1.36, 1.36, 3.44]) {
@@ -886,11 +924,14 @@ export class World {
         m.glow(blue, s * 2.08, 0.4, z, 0.04, 0.32, 0.04)
       }
     }
-    m.box(dark, 0, 1.65, -4.46, 0.78, 0.79, 0.16)
-    m.ring(blue, 0, 1.66, -4.36, 0.29, 0.014, 0, true)
-    m.ring(gray, 0, 1.66, -4.36, 0.19, 0.012)
-    m.glow(blue, 0, 1.66, -4.34, 0.63, 0.014, 0.02)
-    m.glow(orange, 0.12, 1.82, -4.34, 0.041, 0.041, 0.021)
+    instruments.box(dark, 0, 1.65, -4.46, 0.78, 0.79, 0.16)
+    instruments.ring(blue, 0, 1.66, -4.36, 0.29, 0.014, 0, true)
+    instruments.ring(gray, 0, 1.66, -4.36, 0.19, 0.012)
+    instruments.glow(blue, 0, 1.66, -4.34, 0.63, 0.014, 0.02)
+    instruments.glow(orange, 0.12, 1.82, -4.34, 0.041, 0.041, 0.021)
+    const consolePanel = instruments.done()
+    consolePanel.position.y = visiting ? -0.64 : 0
+    this.scene.add(consolePanel)
     m.box(white, 0, 1.25, 5.2, 2, 2.5, 0.12)
     m.glow(orange, 0, 2.37, 5.11, 1.8, 0.15, 0.04)
     m.box(orange, 1.73, 0.66, 0, 1.2, 1.32, 2, 0, 0, 0, 0.12)
@@ -915,9 +956,15 @@ export class World {
     m.box(gray, 0, 1.14, 4.97, 1.38, 2.01, 0.12)
     m.glow(blue, 0, 1.45, 4.88, 0.77, 0.12, 0.08)
     const cabin = m.done()
-    nameplate(cabin, ships[this.s.ship][0], accent, 2.24, 0.34, 2.84, -4.87, false)
+    nameplate(cabin, ships[id][0], accent, 2.24, 0.34, 2.84, -4.87, false)
     this.scene.add(cabin)
     this.block(1.73, 0, 1.2, 2, 1.32)
+    if (visiting) {
+      this.point('show-hold', 'Frachtraum', 1.73, 0, new T.Group(), 'exhibit')
+      this.point('catalog', 'Bordcomputer', 0, -4, new T.Group(), 'catalog', id)
+      this.point('return', 'Zurück in Hangar 02', 0, 5, new T.Group(), 'return', id)
+      return
+    }
     this.point('pilot', 'Cockpit', 0, -4, new T.Group())
     this.point('cargo', 'Frachtraum', 1.73, 0, new T.Group())
     this.point('exit', 'Ausstieg', 0, 5, new T.Group())

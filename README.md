@@ -24,6 +24,21 @@ Spielstände der vorigen Kampagne mit 31 Zielen setzen beim gleichen Auftrag for
 
 ## Handelsstation Meridian
 
+**Hangar 02** liegt am Nordende des Basars. Folge den goldenen Pfeilen oder markiere mit **M** den Schiffsverkauf oder einen der acht Stellplätze. An der Verkaufstheke und den Terminals öffnet **E** den Schiffsladen. Ziehe das 3D-Modell mit der Maus zum Drehen und zoome mit dem Mausrad.
+
+Wähle **Innen besichtigen** oder drücke **E** an der Heckrampe. Auch Schiffe ausserhalb deiner Flotte kannst du kostenlos betreten. Erkunde mit **WASD** die Schlafkoje der Kestrel, die Navigationsstation der Vega, den Laderaum der Atlas oder die Waffenwerkstatt der Vanguard. Der Durchgang nach Norden führt zu den Plätzen 05 bis 08. **E** am Cockpit öffnet die Schiffsdaten. An der Hecktür kehrst du mit **E** zum Stellplatz zurück.
+
+| Schiff | Begehbares Deck | Ausstattung neben Cockpit und Fracht |
+| --- | --- | --- |
+| Orka 22 | 17 × 8,4 m | Montagehalle mit Werkstatt |
+| Lyra Nova | 19 × 15,6 m | Forschung, Krankenstation |
+| Mistral | 34 × 14 m | Werkstatt, Waffenwerkstatt, Krankenstation |
+| Arche VII | 48 × 20 m | Werkstatt, Forschung, Waffenwerkstatt, Krankenstation, Navigation |
+
+Auf Planeten schweben diese vier Schiffe über dem Landeplatz. Drücke **E** am Bordlift, wähle mit **M** einen Raum auf dem Bordplan und benutze das Gerät mit **E**. Die Geräte deines aktiven Schiffs funktionieren unabhängig vom Stromnetz auf Aether. Werkstatt und Forschung verbrauchen Material aus dem Rucksack. Die Krankenstation heilt mit einem Heilkraut bis zu 50 Lebenspunkte. Waffenmods kosten Credits. Während der Besichtigung bleiben die Geräte ausgeschaltet.
+
+**Kaufen** nimmt ein Modell in deine Flotte auf. Mit **Als aktives Schiff wählen** wechselst du dein Schiff in Hangar 01, sofern die Fracht hineinpasst. Nur dort kannst du abdocken.
+
 Drücke im freien Flug **G** oder wähle **Meridian** auf der Sternenkarte. Mit **WASD** übernimmst du jederzeit die Steuerung. Sobald **Andocken** erscheint, bringt dich **E** in Hangar 01. Vor dir liegt der Basar. Wähle mit **M** einen der acht Stände auf dem Stationsplan und gehe zur Markierung. Mit **E** sprichst du die Händler an. In der Werft kannst du Schiffe wechseln und reparieren, im Freihandel Waren aus allen sechs Welten kaufen oder verkaufen. Zum Abflug gehst du zurück zum Heck deines Schiffes und drückst **E**.
 
 ## Steuerung

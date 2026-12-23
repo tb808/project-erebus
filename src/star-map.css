@@ -299,9 +299,9 @@
 }
 .station-plan .deck {
   position: relative;
-  height: clamp(390px, 65vh, 650px);
+  height: clamp(475px, 69vh, 740px);
   background:
-    linear-gradient(transparent 72%, #efa75d19 72%),
+    linear-gradient(#efa75d19 54%,#d69b43 54% 54.3%,transparent 54.3% 87%,#efa75d19 87%),
     linear-gradient(90deg, #16445466 38%, #091722 38% 62%, #16445466 62%);
   border: 1px solid #559fa9;
 }
@@ -319,14 +319,51 @@
 }
 .deck .atrium {
   left: 50%;
-  top: 40%;
+  top: 72%;
   color: #6fd5ff;
   font-size: 28px;
 }
-.deck button {
+.station-plan .deck button {
   white-space: nowrap;
   font-size: 13px;
-  padding: 7px 9px;
+  padding: 6px 8px;
+  min-height: 30px;
+}
+.station-plan {grid-template-columns: minmax(280px,1fr) 1fr}
+.floor-plan {
+  position:relative;
+  width:min(90%,310px);
+  margin:auto;
+  height:clamp(370px,60vh,600px);
+  background:linear-gradient(90deg,#163343 38%,#0b1924 38% 62%,#163343 62%);
+  border:2px solid #59858e;
+  border-radius:16% 16% 5% 5% / 7% 7% 3% 3%;
+}
+.floor-plan > * {position:absolute;transform:translate(-50%,-50%)}
+.floor-plan span {min-width:3px;min-height:3px;background:#69909d}
+.floor-plan button {border-radius:50%;min-width:29px;min-height:29px;padding:4px;background-color:#15232d;color:#ffc161;border:1px solid}
+.floor-plan button.primary {color:#09141c;background-color:#ffc161}
+.floor-plan i {pointer-events:none;font:20px sans-serif;color:#57fff2;text-shadow:0 0 5px black}
+.deck-targets {display:grid;gap:4px;margin-bottom:14px}
+.deck-targets button {text-align:left;min-height:32px;padding:6px 10px}
+.ship-shop {max-width:1140px;margin:auto}
+.ship-tabs {display:grid;grid-template-columns:repeat(4,1fr);gap:5px;margin-bottom:14px}
+.ship-view {display:grid;grid-template-columns:minmax(0,1.6fr) minmax(245px,1fr);gap:20px}
+.ship-stage {height:clamp(310px,49vh,540px);background:radial-gradient(ellipse at 50% 54%,#47647a,#152e3b 65%,#0b1b26);border:1px solid #415966}
+.ship-stage canvas {position:absolute;inset:0;width:100%;height:100%}
+.ship-controls {display:flex;align-items:center;gap:5px;padding-top:8px}
+.ship-controls small {margin-right:auto;line-height:1.5}
+.ship-controls button {padding:6px 10px}
+.ship-details {display:flex;flex-direction:column;gap:9px}
+.ship-details h3 {font-size:clamp(22px,2.4vw,37px);margin:0}
+.ship-details p {margin:0}
+.ship-details dl {display:grid;grid-template-columns:1fr auto;margin:0 0 6px;gap:6px;padding:11px 0;border-block:1px solid #48606b}
+.ship-details dd {color:#a7f2df;text-align:right;font-weight:600}
+.ship-details button {justify-content:center}
+@media(max-width:920px){
+  .ship-view {grid-template-columns:1fr}
+  .ship-tabs {grid-template-columns:1fr 1fr}
+  .ship-stage {height:270px}
 }
 @media (max-width: 740px) {
   .station-plan {

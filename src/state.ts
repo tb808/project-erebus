@@ -38,6 +38,7 @@ export function fresh() {
     mods: [] as string[],
     armor: true,
     ship: 0,
+    tour: -1,
     fleet: [0],
     hull: 100,
     up: [] as number[],
@@ -77,6 +78,18 @@ export const weight = (b: Stock) =>
 export const limit = (s: Game) => 45 + (s.tech.includes(0) ? 40 : 0) + (s.rover ? 45 : 0)
 export const storage = (s: Game) => s.base.filter((b) => b.id === 2).length * 80
 export const maxHull = (s: Game) => ships[s.ship][3] + (s.up.includes(1) ? 70 : 0) + (s.pact === 2 ? 40 : 0)
+export function buyShip(s: Game, id: number) {
+  if (!ships[id] || s.fleet.includes(id) || s.credits < ships[id][4]) return false
+  s.credits -= ships[id][4]
+  s.fleet.push(id)
+  return true
+}
+export function selectShip(s: Game, id: number) {
+  if (!ships[id] || !s.fleet.includes(id) || s.ship === id || weight(s.cargo) > ships[id][2]) return false
+  s.ship = id
+  s.hull = maxHull(s)
+  return true
+}
 export const maxShield = (s: Game) => 35 + (s.tech.includes(4) ? 60 : 0) + (s.pact === 1 ? 20 : 0)
 export const magazineSize = (id: number, mods: readonly string[]) =>
   Math.floor(weapons[id][3] * (mods.includes(id + 'm') ? 1.5 : 1))
