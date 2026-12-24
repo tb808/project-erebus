@@ -107,11 +107,14 @@ const levels = new Map(
   ),
 )
 export function height(x: number, z: number, p: number) {
+  const edge = Math.max(Math.abs(x - apron.x) - apron.w / 2, Math.abs(z - apron.z) - apron.d / 2)
+  if(edge<=3) return 0
+  return terrainHeight(x,z,p) * smooth(edge,3,19)
+}
+function terrainHeight(x:number,z:number,p:number){
   let y = relief(x, z, p)
   if (Math.abs(x) < 100 && Math.abs(z) < 130) {
     const pad = Math.min(
-      // Leave a full terrain grid cell beyond every edge, then blend back into the biome.
-      Math.max(Math.abs(x - apron.x) - apron.w / 2, Math.abs(z - apron.z) - apron.d / 2) - 3,
       Math.hypot(x, z - 6) - 20,
       Math.hypot(x - 43, z + 2) - 11,
       Math.hypot(x + 52, z + 30) - 10,
@@ -132,7 +135,7 @@ export function height(x: number, z: number, p: number) {
     const d2 = (x - t.x) ** 2 + (z - t.z) ** 2
     if (d2 < (t.radius + 44) ** 2) {
       const blend = 36 + 16 * (noise(x * 0.037, z * 0.037) - 0.5)
-      const settlement = mix(t.y, y, smooth(Math.sqrt(d2), t.radius, t.radius + blend))
+      const settlement = mix(t.y,y,smooth(Math.sqrt(d2),t.radius,t.radius+blend))
       return p === 5 ? mix(0, settlement, smooth(field, 0, 12)) : settlement
     }
   }

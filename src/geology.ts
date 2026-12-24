@@ -28,27 +28,27 @@ export type Cave = {
 // Mouth coordinates, elevation above datum, length and lateral winding of the gallery.
 const layouts: [string, number, number, number, number, number][][] = [
   [
-    ['Moosgrotte', -66, 28, -1, 44, 4],
+    ['Moosgrotte', -92, 28, -1, 44, 4],
     ['Wurzelklamm', -114, -262, 8, 56, -6],
   ],
   [
-    ['Ockergewölbe', 62, 42, 0, 46, -5],
+    ['Ockergewölbe', 92, 42, 0, 46, -5],
     ['Salzdom', 264, -134, 1, 52, 3],
   ],
   [
-    ['Sporengrotte', 64, 36, 3, 50, 5],
+    ['Sporengrotte', 92, 16, 3, 50, 5],
     ['Pilzkathedrale', 360, 224, 35, 58, -4],
   ],
   [
-    ['Blauer Schlund', 58, 36, 9, 52, -4],
+    ['Blauer Schlund', 92, 36, 9, 52, -4],
     ['Reifgalerie', 262, -134, -5, 46, 6],
   ],
   [
-    ['Glutröhre', -66, 28, 17, 48, 5],
+    ['Glutröhre', -92, 12, 17, 48, 5],
     ['Basaltschlund', 360, 224, 10, 58, -5],
   ],
   [
-    ['Echokrypta', 58, 38, 12, 44, -3],
+    ['Echokrypta', 92, 10, 12, 44, -3],
     ['Tiefenspeicher', -330, -271, 0, 54, 4],
   ],
 ]

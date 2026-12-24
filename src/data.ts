@@ -123,13 +123,14 @@ export const factions = [
 ]
 export const ships = [
   ['Kestrel 01', 1, 60, 100, 0],
-  ['Vega Scout', 1.65, 85, 130, 3800],
-  ['Atlas Cargo', 0.9, 300, 160, 5500],
-  ['Vanguard AX', 1.35, 90, 250, 8000],
-  ['Orka 22', 1.08, 220, 195, 6400],
-  ['Lyra Nova', 1.25, 165, 185, 8900],
-  ['Mistral', 1.05, 460, 370, 12500],
-  ['Arche VII', 0.78, 950, 520, 16900],
+  ['Vega Scout', 1.65, 85, 130, 1900],
+  ['Atlas Cargo', 0.9, 300, 160, 2750],
+  ['Vanguard AX', 1.35, 90, 250, 4000],
+  ['Orka 22', 1.08, 220, 195, 3200],
+  ['Lyra Nova', 1.25, 165, 185, 4450],
+  ['Mistral', 1.05, 460, 370, 6250],
+  ['Arche VII', 0.78, 950, 520, 8450],
+  ['Leviathan IX', 2.2, 3600, 1800, 18000],
 ] as const
 export const buildings: [string, Stock, number, string][] = [
   ['Wohnmodul', { Eisen: 4, Kupfer: 2 }, 0, 'Schutz, Erholung und Sauerstoff'],

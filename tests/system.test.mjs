@@ -1,10 +1,10 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { PerspectiveCamera, Vector3 } from 'three'
-import { fresh, settings, buyShip, selectShip, maxHull } from '../src/state.ts'
+import { fresh, settings, buyShip, selectShip, maxHull, dayLength } from '../src/state.ts'
 import { ships } from '../src/data.ts'
 import { berths, gallery } from '../src/showroom.ts'
-import { decks, equipment, boardingZ } from '../src/decks.ts'
+import { decks, equipment, boardingZ, leviathan, stairs, upperFloor } from '../src/decks.ts'
 import { Engine } from '../src/engine.ts'
 import { World, dispose } from '../src/world.ts'
 import { validate } from '../src/save.ts'
@@ -279,6 +279,7 @@ test('Alle Bordgeräte sind auf fremden Planeten vom Mittelgang aus erreichbar',
       mode: 'cabin',
       fleet: [0, id],
       x: 0,
+      y: 0,
       z: boardingZ(id),
       waypoint: '',
     })
@@ -378,5 +379,82 @@ test('E landet nur im Zielorbit und wahrt die Archivsperre beim freien Flug', ()
   assert.equal(e.s.mode, 'land')
   assert.equal(e.s.p, 2)
   assert.ok(e.s.visited.includes(2))
+  dispose(e.world.scene)
+})
+
+test('Leviathan IX übertrifft die alte Flotte, die bisherigen Kaufpreise sind halbiert', () => {
+  const flagship = ships[leviathan]
+  const older = ships.slice(0, leviathan)
+  assert.deepEqual(
+    older.map((ship) => ship[4] * 2),
+    [0, 3800, 5500, 8000, 6400, 8900, 12500, 16900],
+  )
+  for (const n of [1, 2, 3]) assert.ok(older.every((ship) => ship[n] < flagship[n]))
+  for (const side of ['bow', 'wing', 'd'])
+    assert.ok(decks.slice(0, leviathan).every((deck) => decks[leviathan][side] >= 3 * deck[side]))
+  const s = fresh()
+  s.credits = flagship[4]
+  assert.ok(buyShip(s, leviathan))
+  assert.ok(selectShip(s, leviathan))
+  assert.equal(s.credits, 0)
+  assert.equal(s.hull, flagship[3])
+})
+
+test('Drei Treppen, beide Decks und die kostenlose Kantine der Leviathan sind begehbar', () => {
+  const e = pilot(),
+    s = e.s
+  Object.assign(s, {
+    mode: 'cabin',
+    ship: leviathan,
+    fleet: [0, leviathan],
+    credits: 0,
+    hp: 4,
+    y: 0,
+    x: 0,
+    z: boardingZ(leviathan),
+  })
+  e.rebuild()
+  const walk = (x, z) => {
+    assert.ok(!e.world.solid(x, z, s.y), [x, s.y, z].join(' / '))
+    const floor = e.world.floor(x, z, s.y)
+    assert.ok(Math.abs(floor - s.y) <= 0.26)
+    Object.assign(s, { x, y: floor, z })
+  }
+  for (const z of stairs.centers) {
+    for (const step of [0.1, 0.496]) {
+      for (const direction of [-1, 1]) {
+        const start = z - direction * (stairs.run / 2 + 1)
+        for (let i = 0; i <= stairs.run + 2; i += step) walk(stairs.x, start + direction * i)
+        assert.equal(s.y, direction === -1 ? upperFloor : 0)
+        assert.equal(validate(structuredClone(s)).y, s.y)
+        assert.ok(e.world.solid(stairs.x + stairs.width / 2, z, s.y))
+      }
+    }
+  }
+  s.y = upperFloor
+  for (let z = -69; z <= 70; z += 0.25) walk(0, z)
+  for (let x = 0; x >= -6.5; x -= 0.25) walk(x, 43.4)
+  assert.ok(e.world.scene.getObjectByName('Bordkoch Nilo'))
+  const counter = e.near()
+  assert.equal(counter.id, 'galley')
+  e.interact()
+  assert.equal(e.ui.menu, 26)
+  for (const [i, heal] of [25, 60, 100].entries()) {
+    s.hp = 4
+    assert.equal(eat(s, counter.index, i), Math.min(96, heal))
+    assert.equal(s.credits, 0)
+  }
+  s.y = 0
+  assert.notEqual(e.near()?.id, 'galley')
+  s.y = upperFloor
+  walk(-4, 27)
+  const before = s.clock
+  assert.equal(e.near().kind, 'bunk')
+  e.interact()
+  assert.equal(s.clock, before + dayLength(s.p) / 3)
+  walk(-6.7, -17.6)
+  assert.equal(e.near().id, 'observatory')
+  walk(0, -69)
+  assert.equal(e.near().id, 'bridge')
   dispose(e.world.scene)
 })

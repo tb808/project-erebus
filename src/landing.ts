@@ -6,7 +6,8 @@ import type { Game } from './state.ts'
 const halfWidth = Math.max(...decks.map((d) => d.wing)) + 5
 const depth = 2 * Math.max(...decks.map((d) => d.bow)) + 16
 const north = 20
-export const apron = { x: -10, z: north + depth / 2, w: 2 * halfWidth, d: depth }
+const shuttleX = -10
+export const apron = { x: 0, z: north + depth / 2, w: 2 * halfWidth, d: depth }
 export const deckLevel = 0.12
 export const stern = north + 6
 export function onApron(x: number, z: number, margin = 0) {
@@ -14,7 +15,7 @@ export function onApron(x: number, z: number, margin = 0) {
 }
 export function reservedForLanding(x: number, z: number, margin = 0) {
   return (
-    onApron(x, z, margin) || (Math.abs(x - apron.x) <= 5 + margin && z >= -4 - margin && z <= north + margin)
+    onApron(x, z, margin) || (Math.abs(x - shuttleX) <= 5 + margin && z >= -4 - margin && z <= north + margin)
   )
 }
 export function landing(s: Pick<Game, 'ship' | 'base' | 'p'>) {
@@ -25,7 +26,7 @@ export function landing(s: Pick<Game, 'ship' | 'base' | 'p'>) {
   const lift = heavy && occupied
   const ramp = heavy && !lift
   const { bow } = decks[s.ship]
-  const x = apron.x
+  const x = ramp ? apron.x : shuttleX
   return {
     heavy,
     lift,

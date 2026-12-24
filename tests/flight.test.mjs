@@ -13,7 +13,7 @@ import { World, dispose } from '../src/world.ts'
 
 const silent = { play() {} }
 
-test('Start, Anflug und Überspringen lassen alle acht Schiffe unbeschädigt am Liegeplatz zurück', () => {
+test('Start, Anflug und Überspringen lassen alle Schiffe unbeschädigt am Liegeplatz zurück', () => {
   for (const [ship, [name]] of ships.entries()) {
     const world = new World(Object.assign(fresh(), { ship }), settings, true)
     parkShip(world)

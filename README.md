@@ -34,9 +34,9 @@ Spielstände der Versionen 1 bis 3 werden beim Laden einer entsprechenden Etappe
 - **Essen** – Bei Orbit Döner, Komet Ramen und in der Gartenküche öffnet **E** die Speisekarte. Jede Mahlzeit heilt sofort bis höchstens 100 Gesundheit. Wenn du dort einen Auftrag erledigst, öffnet ein zweiter Druck auf **E** die Speisekarte.
 - **Nova Atelier** – Probiere ganze Sets an oder kombiniere Helm, Anzug, Rucksack und Lackierung. Ziehe das Modell zum Drehen. Du bezahlst jedes Teil nur einmal. Der Schutzwert bleibt gleich.
 
-**Hangar 02** liegt am Nordende des Basars. Folge den goldenen Pfeilen oder markiere mit **M** den Schiffsverkauf oder einen der acht Stellplätze. An der Verkaufstheke und den Terminals öffnet **E** den Schiffsladen. Ziehe das 3D-Modell mit der Maus zum Drehen und zoome mit dem Mausrad.
+**Hangar 02** liegt am Nordende des Basars. Folge den goldenen Pfeilen oder markiere mit **M** den Schiffsverkauf oder einen der neun Stellplätze. An der Verkaufstheke und den Terminals öffnet **E** den Schiffsladen. Ziehe das 3D-Modell mit der Maus zum Drehen und zoome mit dem Mausrad.
 
-Wähle **Innen besichtigen** oder drücke **E** an der Heckrampe. Auch Schiffe ausserhalb deiner Flotte kannst du kostenlos betreten. Erkunde mit **WASD** die Schlafkoje der Kestrel, die Navigationsstation der Vega, den Laderaum der Atlas oder die Waffenwerkstatt der Vanguard. Der Durchgang nach Norden führt zu den Plätzen 05 bis 08. **E** am Cockpit öffnet die Schiffsdaten. An der Hecktür kehrst du mit **E** zum Stellplatz zurück.
+Wähle **Innen besichtigen** oder drücke **E** an der Heckrampe. Auch Schiffe ausserhalb deiner Flotte kannst du kostenlos betreten. Erkunde mit **WASD** die Schlafkoje der Kestrel, die Navigationsstation der Vega, den Laderaum der Atlas oder die Waffenwerkstatt der Vanguard. Der Durchgang nach Norden führt zu den Plätzen 05 bis 09. **E** am Cockpit öffnet die Schiffsdaten. An der Hecktür kehrst du mit **E** zum Stellplatz zurück.
 
 | Schiff | Begehbares Deck | Ausstattung neben Cockpit und Fracht |
 | --- | --- | --- |
@@ -44,8 +44,13 @@ Wähle **Innen besichtigen** oder drücke **E** an der Heckrampe. Auch Schiffe a
 | Lyra Nova | 19 × 15,6 m | Forschung, Krankenstation |
 | Mistral | 34 × 14 m | Werkstatt, Waffenwerkstatt, Krankenstation |
 | Arche VII | 48 × 20 m | Werkstatt, Forschung, Waffenwerkstatt, Krankenstation, Navigation |
+| Leviathan IX | 2 × 144 × 24 m | Alle Stationen der Arche, Maschinenraum, Kommandobrücke, Kantine, Quartiere, Bordgarten und Sternwarte |
 
-Auf allen sechs Planeten landen diese vier Schiffe auf einem 44 × 72 Meter grossen Feld südlich des kleinen Landeplatzes. Die gelbe Umrandung auf der Karte zeigt die reservierte Fläche. Drücke **E** an der Heckrampe, um einzusteigen. Falls deine Basis in einem älteren Spielstand auf Aether schon auf dem Feld steht, schwebt das Schiff über den Gebäuden und du steigst am bisherigen Bordlift ein.
+Die **Leviathan IX** steht auf Platz 09 in der hohen Nordhalle. Das Flaggschiff misst 176 × 106 m, hat 2,2× Schub, 3 600 kg Frachtraum und 1 800 Hüllenpunkte. Es kostet 18 000 CR und hat wie die Mistral 60 % mehr Feuerkraft. Im eigenen Schiff kannst du von beiden Decks starten.
+
+Rechts hinter der Heckschleuse führt die erste von drei Treppen nach oben. Gehe oben nach links zur Kantine. Bei Koch Nilo öffnet **E** die kostenlose Speisekarte. Im Crewquartier kannst du acht Ortsstunden schlafen. Mit **M** markierst du ein Ziel auf einem der beiden Decks. Die Markierung führt dich bei Bedarf zur Treppe.
+
+Auf allen sechs Planeten landen diese fünf Schiffe auf einem 116 × 192 Meter grossen Feld südlich des kleinen Landeplatzes. Die gelbe Umrandung auf der Karte zeigt die reservierte Fläche. Drücke **E** an der Heckrampe, um einzusteigen. Falls deine Basis in einem älteren Spielstand auf Aether schon auf dem Feld steht, schwebt das Schiff über den Gebäuden und du steigst am bisherigen Bordlift ein.
 
 Wähle mit **M** einen Raum auf dem Bordplan und benutze das Gerät mit **E**. Die Geräte deines aktiven Schiffs funktionieren unabhängig vom Stromnetz auf Aether. Werkstatt und Forschung verbrauchen Material aus dem Rucksack. Die Krankenstation heilt mit einem Heilkraut bis zu 50 Lebenspunkte. Waffenmods kosten Credits. Während der Besichtigung bleiben die Geräte ausgeschaltet.
 
@@ -145,7 +150,7 @@ Die Ortszeit steht oben rechts. Morgens gehen die Bewohner von zu Hause zur Arbe
 | Ignaris | Vulkanberge und Lavafelder mit Basaltübergängen | Schmiedebund | Glutjäger |
 | Erebus-6 | Terrassen, Kanäle und Hochhausruinen | Resonanz | Speicherwächter |
 
-Die Kampagne umfasst sieben Kapitel mit 120 Zielen, davon 38 vor dem ersten Abflug. Es gibt drei Schlussvarianten, sechs Nebenaufträge, 24 Spezialaufträge, sieben Waffen, acht Schiffe und 15 frei platzierbare Basismodule. Die Einsatzgebäude auf Ignaris und Erebus-6 haben feste Bauplätze.
+Die Kampagne umfasst sieben Kapitel mit 120 Zielen, davon 38 vor dem ersten Abflug. Es gibt drei Schlussvarianten, sechs Nebenaufträge, 24 Spezialaufträge, sieben Waffen, neun Schiffe und 15 frei platzierbare Basismodule. Die Einsatzgebäude auf Ignaris und Erebus-6 haben feste Bauplätze.
 
 Der Flug zwischen den Planeten und Meridian ist durchgehend. Beim Start zeigt die Kamera von aussen, wie dein Schiff vom Landeplatz abhebt und das Fahrwerk einfährt. Bei der Landung siehst du den Anflug und das Aufsetzen. Diese Manöver und das An- und Abdocken auf Meridian laufen automatisch ab. Zwischen Orbit und Oberfläche wechselt die Szene.
 

@@ -47,8 +47,19 @@ export const venues = [
   { id: 'atelier', name: 'Nova Atelier', x: 23, z: 18, color: 0xc699ff, menu: [] },
 ] as const
 
+export const galley = {
+  id: 'galley',
+  name: 'Bordkantine · Koch Nilo',
+  color: 0xffbf6b,
+  menu: [
+    ['Kürbissuppe mit Bordkräutern', 25, 0],
+    ['Reispfanne mit Pilzen', 60, 0],
+    ['Kapitänsmenü mit Sternfruchttarte', 100, 0],
+  ],
+} as const
+export const eateries = [...venues, galley] as const
 export function eat(s: Game, venue: number, dish: number) {
-  const meal = venues[venue]?.menu[dish]
+  const meal = eateries[venue]?.menu[dish]
   if (!meal || s.hp >= 100 || s.hp <= 0 || s.credits < meal[2]) return 0
   const heal = Math.min(100 - s.hp, meal[1])
   s.hp += heal

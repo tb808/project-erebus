@@ -1,6 +1,6 @@
 import * as T from 'three'
 import { ships, worlds } from './data.ts'
-import { decks } from './decks.ts'
+import { decks, leviathan } from './decks.ts'
 import { apron, deckLevel, landing, stern } from './landing.ts'
 import { Parts, black, gray, dark, white, nameplate, shuttle } from './models.ts'
 import type { World } from './world.ts'
@@ -18,9 +18,20 @@ function field(world: World, occupied: boolean) {
   m.box(black, 0, 0, 0, w, 0.16, d)
   const surface = new T.Color(worlds[world.s.p].stone).lerp(new T.Color(0x475363), 0.65)
   const slabs = [surface.getHex(), surface.multiplyScalar(0.91).getHex()]
-  for (let i = 0; i < w / 4; i++)
-    for (let j = 0; j < d / 4; j++) {
-      m.box(slabs[(i + j) % 2], 2 + 4 * i - w / 2, 0.094, 2 + 4 * j - d / 2, 3.97, 0.052, 3.97)
+  const tile = 8
+  const cols = Math.ceil(w / tile),
+    rows = Math.ceil(d / tile)
+  for (let i = 0; i < cols; i++)
+    for (let j = 0; j < rows; j++) {
+      m.box(
+        slabs[(i + j) % 2],
+        ((i + 0.5) * w) / cols - w / 2,
+        0.094,
+        ((j + 0.5) * d) / rows - d / 2,
+        w / cols - 0.03,
+        0.052,
+        d / rows - 0.03,
+      )
     }
   for (const s of sides) {
     // Perimeter and service lanes.
@@ -91,7 +102,7 @@ export function parkShip(world: World) {
         const dz = Math.min(Math.abs(i), Math.abs(i + 1))
         world.block(x, z + i + 0.5, 2 * Math.sqrt(wing * wing - dz * dz), 1, 11, deckLevel)
       }
-    } else world.block(x, z, 2 * wing, 2 * bow, ship === 7 ? 15 : 13, deckLevel)
+    } else world.block(x, z, 2 * wing, 2 * bow, ship === leviathan ? 35 : ship === 7 ? 15 : 13, deckLevel)
     world.block(x, stern - 1.36, 3.18, 2.88, 0.85, deckLevel)
   } else {
     world.block(x, 4, 7.2, 9.4, 3.4)

@@ -29,7 +29,7 @@ import { hall, stores } from './meridian.ts'
 import { PromenadeMenu } from './promenade-menu.ts'
 import { promenade, requests, requestInfo } from './promenade.ts'
 import { berths, gallery, galleryWidth } from './showroom.ts'
-import { decks, boardingZ } from './decks.ts'
+import { decks, boardingZ, leviathan, upperFloor, deckLevelAt } from './decks.ts'
 import { landing } from './landing.ts'
 import { currentOrbit, locked } from './system.ts'
 import { surfaceMap, mountSurfaceMap } from './surface-map.ts'
@@ -256,7 +256,11 @@ export class Interface {
       back = true
     const gain = (k: string, n: number) =>
       weight(inv) + n * (['Munition', 'Zellen'].includes(k) ? 0.02 : 0.5) <= limit(s)
-    if (s.upper && near && ((i === 26 && near.kind === 'diner') || (i === 27 && near.kind === 'atelier'))) {
+    if (
+      near &&
+      ((i === 26 && near.kind === 'diner' && (s.upper || near.id === 'galley')) ||
+        (s.upper && i === 27 && near.kind === 'atelier'))
+    ) {
       html = this.promenadeMenu.render(e, b, near.index, keep, update)
     }
     if (i === 0) {
@@ -529,15 +533,39 @@ export class Interface {
         s.waypoint = target
         this.close()
       }
-      html = `<section class="station-plan onboard">
+      const multi = id === leviathan
+      const targets = points.filter((q) => q.kind !== 'stairs')
+      if (multi) targets.sort((a, b) => a.pos.y - b.pos.y || a.pos.z - b.pos.z)
+      const plans = (multi ? [0, upperFloor] : [0])
+        .map((y) => {
+          const active = !multi || deckLevelAt(s.y)===y
+          return `<div>${multi ? '<h4>0' + (y ? 2 : 1) + ' · ' + (y ? 'Wohnen' : 'Technik') + '</h4>' : ''}
         <div class="floor-plan">
-          ${walls.map(([x, z, width, depth]) => `<span style="${coords(x, z)};width:${(50 * width) / w}%;height:${(50 * depth) / d}%"></span>`).join('')}
-          ${points.map((q, j) => `<div style="${coords(q.pos.x, q.pos.z)}">${b('' + (j + 1), () => mark(q.id), false, s.waypoint === q.id ? 'primary' : '', destination(q) + ' markieren')}</div>`).join('')}
-          <i style="${coords(s.x, s.z)};transform:translate(-50%,-50%) rotate(${-s.yaw}rad)">▲</i>
-        </div>
-        <div><small>${visiting ? 'Besichtigung' : 'Bordplan'} · ${2 * d} m</small><h3>${ships[id][0]}</h3>
+          ${walls
+            .filter(([, z]) => !y || z < 44)
+            .map(
+              ([x, z, width, depth]) =>
+                `<span style="${coords(x, z)};width:${(50 * width) / w}%;height:${(50 * depth) / d}%"></span>`,
+            )
+            .join('')}
+          ${points
+            .filter((q) => q.kind === 'stairs' && q.pos.y === y)
+            .map(
+              (q) =>
+                `<strong title="${q.name}" style="${coords(q.pos.x, q.pos.z)}">${y ? '↓' : '↑'}</strong>`,
+            )
+            .join('')}
+          ${targets.map((q, j) => (q.pos.y !== y ? '' : `<div style="${coords(q.pos.x, q.pos.z)}">${b('' + (j + 1), () => mark(q.id), false, s.waypoint === q.id ? 'primary' : '', destination(q) + ' markieren')}</div>`)).join('')}
+          ${active ? `<i style="${coords(s.x, s.z)};transform:translate(-50%,-50%) rotate(${-s.yaw}rad)">▲</i>` : ''}
+        </div></div>`
+        })
+        .join('')
+      html = `<section class="station-plan onboard ${multi ? 'flagship' : ''}">
+        <div class="${multi ? 'twin-plan' : ''}">${plans}</div>
+        <div><small>${visiting ? 'Besichtigung' : 'Bordplan'} · ${multi ? '2 × ' : ''}${2 * d} m</small><h3>${ships[id][0]}</h3>
+        ${multi ? '<p>↑ ↓ Treppen · Markiere dein Ziel. Bei einem Deckwechsel führt dich die Markierung zuerst zur Treppe.</p>' : ''}
         <p>${visiting ? 'Wähle einen Ort zum Markieren. Die Geräte kannst du nach dem Kauf an Bord deines aktiven Schiffs benutzen.' : 'Markiere ein Ziel und drücke dort E. Die Bordgeräte funktionieren auf allen Planeten.'}</p>
-        <div class="deck-targets">${points.map((q, j) => b(j + 1 + '　' + destination(q), () => mark(q.id), false, s.waypoint === q.id ? 'primary' : '')).join('')}</div>
+        <div class="deck-targets">${targets.map((q, j) => b(j + 1 + '　' + (q.id === 'galley' ? 'Kantine' : destination(q)), () => mark(q.id), false, s.waypoint === q.id ? 'primary' : '')).join('')}</div>
         ${visiting ? b('Zurück in Hangar 02', () => e.visitShip(-1), false, 'primary') : b('Sternenkarte', go(5))}
         ${s.waypoint ? b('Markierung entfernen', () => mark('')) : ''}
         </div></section>`
@@ -546,7 +574,7 @@ export class Interface {
       const coords = (x: number, z: number) =>
         s.upper
           ? `left:${50 + (100 * x) / promenade.width}%;top:${50 + (100 * z) / promenade.depth}%`
-          : `left:${50 + (100 * x) / (z < hall.north ? galleryWidth(z) : hall.width)}%;top:${z < gallery.split ? (21 * (z - gallery.north)) / (gallery.split - gallery.north) : 21 + (79 * (z - gallery.split)) / (hall.south - gallery.split)}%`
+          : `left:${z < gallery.annex ? (100 * (x + galleryWidth(z) / 2)) / (galleryWidth(z) / 2 + gallery.east) : 50 + (100 * x) / (z < hall.north ? galleryWidth(z) : hall.width)}%;top:${z < gallery.annex ? (8 * (z - gallery.north)) / (gallery.annex - gallery.north) : z < gallery.split ? 8 + (17 * (z - gallery.annex)) / (gallery.split - gallery.annex) : 25 + (75 * (z - gallery.split)) / (hall.south - gallery.split)}%`
       const points = e.world.points.filter((q) =>
         ['shop', 'launch', 'display', 'broker', 'deckLift', 'host', 'diner', 'atelier', 'errand'].includes(
           q.kind,
@@ -584,7 +612,7 @@ export class Interface {
           : `<h3>Deck 02 · Promenade</h3>
       <p>Fahre mit E im Lift Süd oder Nord zu Aufträgen, Restaurants, Orbit Döner und dem Nova Atelier.</p>
       <h3>Hangar 02 · Schiffshandel</h3>
-      <p>Folge den goldenen Pfeilen nach Norden. Hinter den ersten vier Schiffen liegen die Grossschiffe auf den Plätzen 05 bis 08. Mit E öffnest du das Terminal oder steigst an der Heckrampe ein.</p>
+      <p>Folge den goldenen Pfeilen nach Norden. Hinter den ersten vier Schiffen liegen die Grossschiffe auf den Plätzen 05 bis 09. Die Leviathan IX steht ganz im Norden in der hohen Halle. Mit E öffnest du das Terminal oder steigst an der Heckrampe ein.</p>
       <p>Im Freihandel findest du Waren aus allen sechs Welten. Die Werft bietet Reparaturen und Upgrades an.</p>
       <p>Geh zum Schiff in Hangar 01 und drücke E, um abzudocken.</p>`
       }
@@ -742,7 +770,7 @@ export class Interface {
         <div class="ship-details">
         <small>Hangar 02　/　Platz 0${id + 1} · ${bay.role}</small>
         <h3>${name}</h3><p>${bay.description}</p>
-        <dl><dt>Borddeck</dt><dd>${2 * decks[id].d} × ${+(2 * decks[id].w).toFixed(2)} m</dd><dt>Schub</dt><dd>${speed.toLocaleString('de-CH')} ×</dd><dt>Frachtraum</dt><dd>${cap} kg</dd><dt>Hülle</dt><dd>${hull}</dd></dl>
+        <dl><dt>${id === leviathan ? 'Zwei Decks' : 'Borddeck'}</dt><dd>${id === leviathan ? 'je ' : ''}${2 * decks[id].d} × ${+(2 * decks[id].w).toFixed(2)} m</dd><dt>Schub</dt><dd>${speed.toLocaleString('de-CH')} ×</dd><dt>Frachtraum</dt><dd>${cap} kg</dd><dt>Hülle</dt><dd>${hull}</dd></dl>
         ${b(s.tour >= 0 ? 'Zurück in Hangar 02' : 'Innen besichtigen', () => e.visitShip(s.tour >= 0 ? -1 : id), false, 'primary')}
         ${shipAction(id, true, true)}
         <small>${owned ? 'In deiner Flotte' : s.credits < cost ? 'Noch ' + (cost - s.credits) + ' CR bis zum Kauf' : 'Kauf fügt das Schiff deiner Flotte hinzu.'}</small>

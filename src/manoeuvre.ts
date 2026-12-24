@@ -123,7 +123,8 @@ export class PadShot {
       cam.position.copy(approach ? ship.position : this.rest)
       cam.position.x += distance * Math.sin(angle)
       cam.position.z += (this.rotation.y === 0 ? 1 : -1) * distance * Math.cos(angle)
-      cam.position.y += size * 0.54 + 2.2 + lift * (approach ? 0.48 : reduced ? 0.37 : 0.19)
+      cam.position.y +=
+        size * 0.54 + Math.max(0, size - 28) * 0.44 + 2.2 + lift * (approach ? 0.48 : reduced ? 0.37 : 0.19)
       // A narrow viewport takes the camera beyond the level apron, over the hills.
       cam.position.y += (pullback - 1) * size * 0.63
       if (this.external) cam.position.z = this.rest.z + distance

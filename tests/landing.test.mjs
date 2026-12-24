@@ -35,9 +35,9 @@ test('Die ausgefahrenen Grossschiffe passen einschliesslich Heckrampe aufs Feld'
     dispose(world.scene)
   }
 })
-test('Alle sechs Planeten haben eine ebene, freie Landefläche und einen begehbaren Rundweg um die Arche', () => {
+test('Alle sechs Planeten haben eine ebene, freie Landefläche und einen begehbaren Rundweg um die Leviathan', () => {
   for (const [p, { name }] of worlds.entries()) {
-    const s = Object.assign(fresh(), { ship: 7, p, step: finalStep, fleet: [0, 7] })
+    const s = Object.assign(fresh(), { ship: 8, p, step: finalStep, fleet: [0, 8] })
     const world = new World(s, settings)
     checkAccess(world)
     assert.ok(!landing(s).lift)

@@ -23,6 +23,10 @@ type Deck = {
 }
 const gate = (w: number, z: number, gap = 1.35): Deck['walls'] =>
   [-1, 1].map((s) => [(s * (w + gap)) / 2, z, w - gap, 0.21])
+export const leviathan = 8
+export const upperFloor = 4.5
+export const deckLevelAt = (y:number) => y>=upperFloor/2 ? upperFloor : 0
+export const stairs = { x: 4.5, width: 3, run: 9, centers: [56, 0, -48] }
 export const decks: Deck[] = [
   {
     w: 2.44,
@@ -147,6 +151,23 @@ export const decks: Deck[] = [
         [-16.6, -8.4, -3.95, 3.95, 8.4, 16.6].map((z) => [s * 2.35, z, 0.22, 4.4] as Deck['walls'][number]),
       ),
     ],
+  },
+  {
+    w: 12,
+    d: 72,
+    height: 9,
+    accent: 0xffbe60,
+    bow: 88,
+    wing: 53,
+    rooms: [
+      ['hold', -8, 56],
+      ['shop', -8, 32],
+      ['arms', 8, 32],
+      ['lab', -8, -16],
+      ['med', 8, -16],
+      ['chart', -8, -48],
+    ],
+    walls: [-60, -36, -8, 16, 44, 64].flatMap((z) => gate(12, z, 2.4)),
   },
 ]
 export function boardingZ(id: number) {

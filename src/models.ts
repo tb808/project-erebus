@@ -1,5 +1,5 @@
 import { ships } from './data.ts'
-import { decks } from './decks.ts'
+import { decks, leviathan } from './decks.ts'
 import * as T from 'three'
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js'
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
@@ -415,6 +415,181 @@ function capitalShip(id: number, parked: boolean) {
     m.tube(white, 0, 10.92, 9.5, 0.13, 3.3)
     m.ball(red, 0, 12.61, 9.5, 0.21, 0.21, 0.21, true)
     bridge(7.65, -12, 4.66)
+  } else if (id === leviathan) {
+    // Armoured spine between two swept engine carriers. The gold vanes
+    // frame the exposed cooling loops, with a recessed city of windows below.
+    const navy = 0x243550,
+      ivory = 0xe9e4d9
+    m.put(
+      hull([
+        [-L, 10, 5, 2],
+        [-75, 11, 16, 7],
+        [-50, 12, 21, 10],
+        [48, 12, 22, 10],
+        [81, 10, 15, 8],
+        [87, 7, 6, 6],
+      ]),
+      navy,
+      0,
+      0,
+      0,
+    )
+    m.put(
+      hull([
+        [-84, 13, 7, 1],
+        [-62, 19, 15, 3],
+        [-24, 20, 19, 4],
+        [23, 20, 17, 4],
+        [65, 17, 12, 3],
+      ]),
+      ivory,
+      0,
+      0,
+      0,
+    )
+    m.put(
+      hull([
+        [-71, 20, 4, 1],
+        [-38, 25, 9, 3],
+        [12, 25, 9, 3],
+        [36, 22, 7, 2],
+      ]),
+      navy,
+      0,
+      0,
+      0,
+    )
+    bridge(25, -51, 10)
+    bridge(28, -32, 7.8)
+    for (const s of sides) {
+      // Swept pylons and twin outboard nacelles, with a gap ahead of the wing.
+      m.put(
+        foil(
+          [
+            [s * 15, -49],
+            [s * 48, 11],
+            [s * 49, 63],
+            [s * 16, 51],
+          ],
+          6,
+        ),
+        gray,
+        0,
+        11,
+        0,
+        half,
+      )
+      m.put(
+        foil(
+          [
+            [s * 16, -47],
+            [s * 48, 12],
+            [s * 47, 21],
+            [s * 16, -31],
+          ],
+          1.3,
+        ),
+        c,
+        0,
+        14,
+        0,
+        half,
+      )
+      m.put(
+        hull([
+          [-23, 12, 2, 2],
+          [6, 12, 8, 7],
+          [48, 12, 9, 10],
+          [70, 12, 8.5, 9],
+        ]),
+        navy,
+        s * 44,
+        0,
+        0,
+      )
+      m.put(
+        hull([
+          [-21, 14, 1, 1],
+          [16, 19, 7, 3],
+          [52, 21, 8, 3],
+          [65, 19, 7, 2],
+        ]),
+        ivory,
+        s * 44,
+        0,
+        0,
+      )
+      m.put(
+        foil(
+          [
+            [18, 20],
+            [57, 33],
+            [64, 32],
+            [58, 21],
+          ],
+          1.9,
+        ),
+        navy,
+        s * 44,
+        0,
+        0,
+        0,
+        -half,
+      )
+      m.beam(c, [s * 44, 20, 16], [s * 44, 32, 56], 0.42)
+      for (let j = 0; j < 7; j++) {
+        const z = -44 + j * 15
+        b(j % 3 ? ivory : c, s * 19, 16, z, 5.2, 7.4, 13.6, 0, 0, 0, 0.7)
+        b(black, s * 21.7, 14, z, 0.34, 2.5, 12.9)
+        for (let k = -3; k <= 3; k++) g(k % 3 ? blue : c, s * 21.93, 14, z + k * 1.7, 0.2, 0.82, 1.15)
+        b(navy, s * 11, 23.4, z - 5, 5.5, 1, 1.1)
+        if (j >= 3) {
+          b(navy, s * 29, 14, z + 4, 14, 4, 12)
+          for (let k = -2; k <= 2; k++) g(blue, s * 29, 16.04, z + 4 + 2 * k, 9, 0.14, 0.6)
+        }
+      }
+      for (let j = 0; j < 6; j++) {
+        const z = 18 + j * 8
+        b(j % 3 === 0 ? c : gray, s * 44, 22.6, z, 14, 0.8, 2)
+        g(blue, s * 52.98, 12, z, 0.14, 1, 5)
+        b(dark, s * 10, 26, -23 + j * 6, 3.2, 4, 4.6)
+      }
+      for (const x of [7, 14]) m.beam(c, [s * x, 17, -74], [s * x, 23, -47], 0.56)
+      for (let j = 0; j < 6; j++) g(blue, s * (2 + j * 2), 12, -79, 0.8, 1, 1)
+      jet(s * 44, 12, 82, 9)
+      jet(s * 23, 10, 79, 7.3)
+      jet(s * 10, 9, 87, 5.6)
+      m.tube(gray, s * 21, 6, -48, 2, 8)
+      m.tube(gray, s * 21, 6, 48, 2, 8)
+    }
+    for (const z of [-16, 3, 22]) {
+      m.tube(dark, 0, 27, z, 7, 2, 0, 0, 6, 32)
+      m.ball(cabin, 0, 28, z, 5.6, 3.6, 5.6)
+      m.ring(blue, 0, 28.4, z, 5.7, 0.22, half, true)
+      for (const s of sides) m.beam(c, [s * 5.5, 28, z], [0, 31.7, z], 0.21)
+    }
+    // Bow sensors and lateral radiators remain visible from the concourse.
+    for (const s of sides) {
+      m.beam(c, [s * 5, 9, -88], [s * 16, 10, -75], 0.22, true)
+      for (let j = 0; j < 8; j++) {
+        const x = s * (5 + j * 1.44),
+          z = -88 + j * 1.72
+        b(black, x, 11, z, 1.8, 2.42, 0.63, 0, -s * 0.84)
+        g(blue, x, 11, z - 0.4, 1.6, 0.57, 0.54)
+      }
+      for (let j = 0; j < 9; j++) {
+        const z = -41 + j * 11
+        b(gray, s * 20.9, 9, z, 0.58, 5.1, 9.8)
+        b(black, s * 21.3, 9, z, 0.39, 3.6, 8.7)
+        for (let k = -2; k <= 2; k++) b(k === 0 ? c : gray, s * 21.56, 9, z + k * 1.65, 0.43, 3, 0.42, 0.19)
+      }
+      b(gray, s * 9, 6.4, 82, 8, 6, 2.1)
+      for (const z of [-46, 47]) {
+        b(navy, s * 21, 6, z, 6.2, 6, 10, 0, 0, 0, 1)
+        g(c, s * 21, 3, z, 5.6, 0.18, 9)
+      }
+    }
+    b(navy, 0, 5, 83, 8, 8, 7)
   } else {
     // Deep-space ark, terraced bow, conservatory domes and container outriggers.
     m.put(

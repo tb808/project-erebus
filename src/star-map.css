@@ -355,7 +355,7 @@
   padding: 4px;
 }
 .station-plan .deck.basar {
-  min-height: 530px;
+  min-height: 600px;
 }
 .station-plan .deck.basar .pin-deckLift button {
   font-size: 11px;
@@ -407,7 +407,16 @@
 .deck-targets {display:grid;gap:4px;margin-bottom:14px}
 .deck-targets button {text-align:left;min-height:32px;padding:6px 10px}
 .ship-shop {max-width:1140px;margin:auto}
-.ship-tabs {display:grid;grid-template-columns:repeat(4,1fr);gap:5px;margin-bottom:14px}
+.twin-plan {display:grid;grid-template-columns:1fr 1fr;gap:12px;text-align:center}
+.twin-plan h4 {margin:0 0 22px;color:#a7f2df}
+.twin-plan .floor-plan {height:clamp(380px,54vh,520px)}
+.flagship {max-width:950px;grid-template-columns:minmax(280px,1fr) 1.1fr;gap:20px}
+.flagship .deck-targets {grid-template-columns:1fr 1fr; margin-top:12px}
+.flagship .deck-targets button {font-size:13px;padding:5px}
+@media(max-width:1020px){.flagship .deck-targets {grid-template-columns:1fr}}
+.twin-plan strong {color:#ffc161;font-size:22px}
+.ship-tabs {display:flex;flex-wrap:wrap;gap:5px;margin-bottom:14px}
+.ship-tabs button {flex:1 1 136px;min-height:34px;padding:6px 10px}
 .ship-view {display:grid;grid-template-columns:minmax(0,1.6fr) minmax(245px,1fr);gap:20px}
 .ship-stage {height:clamp(310px,49vh,540px);background:radial-gradient(ellipse at 50% 54%,#47647a,#152e3b 65%,#0b1b26);border:1px solid #415966}
 .ship-stage canvas {position:absolute;inset:0;width:100%;height:100%}
@@ -422,7 +431,7 @@
 .ship-details button {justify-content:center}
 @media(max-width:920px){
   .ship-view {grid-template-columns:1fr}
-  .ship-tabs {grid-template-columns:1fr 1fr}
+  .ship-tabs button {flex-basis:112px}
   .ship-stage {height:270px}
 }
 @media (max-width: 740px) {

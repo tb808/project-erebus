@@ -18,7 +18,8 @@ import { expeditions, landLimit, nearbySite, type Site } from './expeditions.ts'
 import { planetMaterial, sunMaterial } from './orbit.ts'
 import { bazaar, stationHull } from './meridian.ts'
 import { cockpitWindow, outfit, buildDeck } from './outfitting.ts'
-import { decks } from './decks.ts'
+import { buildLeviathan } from './leviathan.ts'
+import { decks, leviathan, stairs, upperFloor } from './decks.ts'
 import { reservedForLanding } from './landing.ts'
 import { parkShip } from './landing-field.ts'
 import { planets, meridian, starRadius, arrival, locked } from './system.ts'
@@ -132,7 +133,9 @@ export class World {
       }
   }
   private *build() {
-    if (this.s.mode === 'station' && this.s.tour >= 0) this.cabin()
+    if (this.s.tour === leviathan || (this.s.mode === 'cabin' && this.s.ship === leviathan))
+      yield* buildLeviathan(this, this.s.tour === leviathan)
+    else if (this.s.mode === 'station' && this.s.tour >= 0) this.cabin()
     else if (this.s.mode === 'space' || this.s.mode === 'station') yield* this.space()
     else if (this.s.mode === 'cabin') this.cabin()
     else yield* this.land()
@@ -209,6 +212,16 @@ export class World {
     return false
   }
   floor(x: number, z: number, y: number) {
+    // The treads share a continuous walking plane so the eye does not bounce on each step.
+    if (this.s.tour === leviathan || (this.s.mode === 'cabin' && this.s.ship === leviathan)) {
+      if (Math.abs(x - stairs.x) < stairs.width / 2) {
+        for (const center of stairs.centers) {
+          const distance = center + stairs.run / 2 - z
+          if (distance >= 0 && distance <= stairs.run) return (upperFloor * distance) / stairs.run
+        }
+      }
+      return y > upperFloor - 0.5 ? upperFloor : 0
+    }
     let floor = this.ground(x, z)
     for (const b of this.obstacles(x, z, 0.33))
       if (Math.abs(b.x - x) < b.w + 0.33 && Math.abs(b.z - z) < b.d + 0.33 && b.base + b.h <= y + 0.39)
@@ -824,17 +837,28 @@ export class World {
     const coordinate = () => (random() * 2 - 1) * (landLimit - 6)
     const available = (x: number, z: number) => {
       if (p === 5 && fieldDistance(p, x, z) < 4) return false
-      if (Math.max(Math.abs(x), Math.abs(z)) < 105 || nearCave(p, x, z, 5)) return false
+      if (reservedForLanding(x, z, 3) || Math.max(Math.abs(x), Math.abs(z)) < 105 || nearCave(p, x, z, 5))
+        return false
       const site = nearbySite(x, z, p)
       if (site && Math.hypot(x - site.x, z - site.z) < 26) return false
       const y = this.ground(x, z)
       return !inTown(x, z, p, 2) && y > waterLevel[p] + 0.4 && !this.solid(x, z, y, 1)
     }
+    // Preserve mined-vein IDs when the apron and the two relocated southern sites
+    // displace a deposit. Use a separate seed to leave the other veins unchanged.
+    const displaced = [[], [31], [78], [18, 93], [52], [61]][p]
+    const relocate = rng(6323 + p)
     const original: number[] = []
     for (let i = 0; i < 96; i++) {
       if (i % 24 === 0) yield
-      const x = coordinate(),
+      let x = coordinate(),
         z = coordinate()
+      if (displaced.includes(i)) {
+        for (let attempt = 0; attempt < 100 && !available(x, z); attempt++) {
+          x = (relocate() - 0.5) * 350
+          z = 125 + relocate() * 195
+        }
+      }
       if (!available(x, z)) continue
       ore(String(i), x, z, i)
       original.push(i)

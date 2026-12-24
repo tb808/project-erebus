@@ -1,3 +1,4 @@
+import { apron } from './landing.ts'
 import { payout } from './economy.ts'
 import { ships, worlds } from './data.ts'
 import { surfaceOres } from './geology.ts'
@@ -37,7 +38,7 @@ export const expeditions = worlds.map((_, p) => {
       type,
       name: type,
       x: offset(col),
-      z: offset(row),
+      z: row === 3 && col === 2 ? Math.max(apron.z + apron.d / 2 + 40, offset(row)) : offset(row),
       remote: col === 0 || col === 4 || row === 0 || row === 4,
       resource: surfaceOres[p][Math.floor(random() * surfaceOres[p].length)],
     }

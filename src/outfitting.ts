@@ -95,7 +95,7 @@ export function outfit(world: World, m: Parts) {
 
 const half = Math.PI / 2,
   sides = [-1, 1]
-function plaque(
+export function plaque(
   world: World,
   text: string,
   color: number,
@@ -112,7 +112,7 @@ function plaque(
   world.scene.add(sign)
 }
 
-function freight(world: World, m: Parts, x: number, z: number, high: boolean) {
+export function freight(world: World, m: Parts, x: number, z: number, high: boolean) {
   const side = Math.sign(x)
   const layers = high ? 2 : 1
   for (let i = 0; i < layers; i++) {
@@ -127,7 +127,7 @@ function freight(world: World, m: Parts, x: number, z: number, high: boolean) {
   world.block(x, z, 1.38, 2.06, layers * 1.3)
 }
 
-function station(world: World, m: Parts, key: Facility, x: number, z: number, visiting: boolean) {
+export function station(world: World, m: Parts, key: Facility, x: number, z: number, visiting: boolean) {
   const [label, menu, c] = equipment[key]
   const sign = Math.sign(x),
     face = x - sign * 0.69
@@ -226,7 +226,7 @@ function station(world: World, m: Parts, key: Facility, x: number, z: number, vi
   }
 }
 
-function planter(world: World, m: Parts, x: number, z: number) {
+export function planter(world: World, m: Parts, x: number, z: number) {
   m.box(0x6b4936, x, 0.37, z, 1.12, 0.74, 2.77, 0, 0, 0, 0.13)
   m.box(0x372f21, x, 0.75, z, 0.98, 0.05, 2.58)
   world.block(x, z, 1.12, 2.77, 1.6)

@@ -440,7 +440,7 @@ test('Landegebiete, begehbare Module, Ressourcen und Ziele', () => {
       [-99, 0],
       [-123, 0],
       // The old lava and canal samples are now the garrison and the fortress approach.
-      [41, 41],
+      [10, 300], // The former lava sample now lies on the extended landing field.
       [-120, 84],
     ][p]
     assert.ok(world.ground(x, z) < waterLevel[p], w.name)

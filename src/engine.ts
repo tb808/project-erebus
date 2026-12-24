@@ -32,6 +32,7 @@ import {
   maxShield,
   maxHull,
   storm,
+  dayLength,
   localTime,
   daylight,
   tickBase,
@@ -75,7 +76,7 @@ import {
   trackedRequest,
 } from './promenade.ts'
 import { berths, gallery, galleryWidth } from './showroom.ts'
-import { decks, boardingZ } from './decks.ts'
+import { decks, boardingZ, leviathan, stairs, deckLevelAt } from './decks.ts'
 import { landing, onApron, reservedForLanding } from './landing.ts'
 import { FlightView } from './flight.ts'
 import { PadShot } from './manoeuvre.ts'
@@ -328,7 +329,7 @@ export class Engine {
             : kind === 'exit'
               ? new V(0, 1.6, decks[this.s.tour >= 0 ? this.s.tour : this.s.ship].d)
               : kind === 'launch'
-                ? new V(0, 2.05, -decks[this.s.ship].d)
+                ? new V(0, this.s.y + 2.05, -decks[this.s.ship].d)
                 : kind === 'undock'
                   ? new V(0, 1.45, hall.launch + 3)
                   : undefined
@@ -784,6 +785,7 @@ export class Engine {
           'launch',
           'deckLift',
           'diner',
+          'bunk',
           'atelier',
           'host',
           'errand',
@@ -802,9 +804,14 @@ export class Engine {
         ].includes(q.kind)
       )
         continue
+      if ((s.mode === 'cabin' || s.tour >= 0) && Math.abs(q.pos.y - s.y) > 1.4) continue
       const d = Math.hypot(q.pos.x - s.x, q.pos.z - s.z, s.mode === 'space' ? q.pos.y - s.y : 0)
       if (q.kind === 'facility' || (s.mode === 'cabin' && q.kind === 'cargo' && s.ship !== 0)) {
-        if (d > 2.15 || !this.world.clear(new V(s.x, 1.56, s.z), new V(q.pos.x, 1.56, q.pos.z))) continue
+        if (
+          d > 2.15 ||
+          !this.world.clear(new V(s.x, s.y + 1.56, s.z), new V(q.pos.x, q.pos.y + 1.56, q.pos.z))
+        )
+          continue
       }
       if (q.cave && insideCave(s.p, s.x, s.z)?.id !== q.cave) continue
       if (q.activity) {
@@ -1257,6 +1264,12 @@ export class Engine {
         if (!completed(s, 'air')) return this.notify(taskTitle(s))
         this.travel('cabin', s.p)
         break
+      case 'bunk':
+        s.clock += dayLength(s.p) / 3
+        s.stamina = 100
+        this.ui.save()
+        this.notify('Ausgeruht · 8 Ortsstunden geschlafen')
+        break
       case 'pilot':
         this.travel('space', s.p)
         break
@@ -1664,8 +1677,9 @@ export class Engine {
       if (enemy) {
         this.hit = 0.17
         enemy.hp -=
-          (space ? (s.up.includes(2) ? 52 : 26) * (s.ship === 3 || s.ship === 6 ? 1.6 : 1) : power) *
-          (crit ? 1.6 : 1)
+          (space
+            ? (s.up.includes(2) ? 52 : 26) * (s.ship === 3 || s.ship === 6 || s.ship === leviathan ? 1.6 : 1)
+            : power) * (crit ? 1.6 : 1)
         enemy.alert = 10
         if (s.battle[enemy.id]) s.battle[enemy.id].hp = enemy.hp
         if (enemy.hp <= 0) {
@@ -1881,6 +1895,10 @@ export class Engine {
       this.vy = Math.min(0, this.vy)
     }
     if (cave && s.waypoint === cave.id) s.waypoint = ''
+    if (!land && !station && deck === decks[leviathan]) {
+      s.y = floor
+      this.vy = 0
+    }
     const level = land ? Math.max(floor, waterLevel[s.p] - (s.p === 3 ? 0 : crouch ? 0.84 : 1.21)) : floor
     if (s.y <= level) {
       s.y = level
@@ -2160,6 +2178,8 @@ export class Engine {
     const city = communities[s.p].find(
       (t) => t.kind === 'city' && (s.x - t.x) ** 2 + (s.z - t.z) ** 2 < t.radius ** 2,
     )
+    const aboard = s.tour === leviathan || (s.mode === 'cabin' && s.ship === leviathan)
+    const deckName = aboard ? (deckLevelAt(s.y) ? 'Deck 02 · Wohnen' : 'Deck 01 · Technik') : 'Borddeck'
     set(
       'place',
       station
@@ -2167,7 +2187,7 @@ export class Engine {
             (s.upper
               ? 'Deck 02'
               : s.tour >= 0
-                ? 'Borddeck'
+                ? deckName
                 : s.z > 18
                   ? 'Hangar 01'
                   : s.z < hall.north
@@ -2182,7 +2202,7 @@ export class Engine {
           : w.name +
             ' &nbsp; ' +
             (s.mode === 'cabin'
-              ? 'Borddeck'
+              ? deckName
               : room
                 ? localTime(s) +
                   '<br>' +
@@ -2251,7 +2271,8 @@ export class Engine {
       pilot: 'Triebwerke starten',
       shop: 'Handeln',
       deckLift: 'Aufzug benutzen',
-      diner: 'Speisekarte',
+      diner: q?.id === 'galley' ? 'Gratis essen' : 'Speisekarte',
+      bunk: '8 Ortsstunden schlafen',
       atelier: 'Ausrüstung gestalten',
       host: 'Sprechen',
       errand: 'Prüfen',
@@ -2320,7 +2341,18 @@ export class Engine {
     )
     set('reticle', this.hit > 0 ? '<em>×</em>' : this.aim ? '·' : '+')
     el('damage').style.opacity = String(this.hurt)
-    const target = taskTarget(s, points)
+    let target = taskTarget(s, points)
+    if (aboard) {
+      target = s.waypoint || target
+      const goal = points.find((p) => p.id === target)
+      const from = deckLevelAt(s.y)
+      if (goal && from !== goal.pos.y) {
+        const score = (z: number) =>
+          Math.hypot(s.x - stairs.x, s.z - z) + Math.hypot(goal.pos.x - stairs.x, goal.pos.z - z)
+        const center = stairs.centers.reduce((a, b) => (score(a) <= score(b) ? a : b))
+        target = 'stairs' + center + '-' + from
+      }
+    }
     let marks = ''
     const occupied: { x: number; y: number }[] = []
     const mark = (
@@ -2375,6 +2407,8 @@ export class Engine {
     for (const p of ordered) {
       const d = this.cam.position.distanceTo(p.pos),
         pin = p.id === target
+      if (aboard && p === q) continue
+      if (aboard && !pin && (d > 25 || deckLevelAt(s.y)!==p.pos.y || p.kind === 'stairs')) continue
       if (p.mesh.userData.platoon && (checkpoint || (!pin && d > 3.5))) continue
       if (space && !pin && obscured(this.cam.position, p.pos)) continue
       if (cave && !pin && p.cave !== cave.id && p.id !== cave.id) continue
@@ -2391,6 +2425,7 @@ export class Engine {
             (p.kind === 'display' && d < 14) ||
             (!['catalog', 'exhibit'].includes(p.kind) && d < 6)
           : ['ship', 'dock', 'planet', 'pilot', 'exit', 'cargo', 'shop'].includes(p.kind)) ||
+        (aboard && ['bunk', 'diner', 'facility'].includes(p.kind) && d < 9) ||
         (p.kind === 'vendor' && d < 28) ||
         (['contact', 'service', 'companion'].includes(p.kind) && d < 14) ||
         (p.kind === 'cave' && (cave || d < (this.scan > 0 ? 180 : 40))) ||

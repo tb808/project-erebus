@@ -2,23 +2,24 @@ import * as T from 'three'
 import { Parts, blue, dark, gray, white, black, nameplate, shuttle } from './models.ts'
 import { person, pose } from './characters.ts'
 import { ships } from './data.ts'
-import { decks } from './decks.ts'
+import { decks, leviathan } from './decks.ts'
 import type { World } from './world.ts'
 
 const gold = 0xffc46b,
   mint = 0x5fffd0,
   half = Math.PI / 2
-export const gallery = { north: -190, split: -98, width: 64, extension: 148, door: 9 }
-export const galleryWidth = (z: number) => (z < gallery.split ? gallery.extension : gallery.width)
+export const gallery = { north: -312, annex: -190, east: 26, split: -98, width: 64, extension: 148, door: 9 }
+export const galleryWidth = (z: number) =>
+  z < gallery.annex ? 408 : z < gallery.split ? gallery.extension : gallery.width
 export const berths = ships.map(([name], id) => {
   const side = id % 2 ? 1 : -1
-  const center = id < 4 ? 16 : id < 6 ? 27 : 40
+  const center = id < 4 ? 16 : id < 6 ? 27 : id === leviathan ? 102 : 40
   return {
     id,
     name,
     side,
     x: side * center,
-    z: [-55, -81, -119, -165][Math.floor(id / 2)],
+    z: [-55, -81, -119, -165, -251][Math.floor(id / 2)],
     desk: side * 6.6,
     ramp: side * (id < 4 ? 23 : center + decks[id].bow + 3.6),
     color: [blue, gold, mint, 0xff6374][id] ?? decks[id].accent,
@@ -31,16 +32,18 @@ export const berths = ships.map(([name], id) => {
       'Forschungsschiff',
       'Fregatte',
       'Kolonieschiff',
+      'Expeditionsflaggschiff',
     ][id],
     description: [
       'Die kompakte Allrounderin für den Kolonieaufbau. Mit Schlafkoje und Stauraum für kurze Expeditionen.',
-      'Der stärkste Antrieb der Serie und eine eigene Navigationsstation für weite Erkundungsflüge.',
+      'Ein schneller Antrieb und eine eigene Navigationsstation für weite Erkundungsflüge.',
       'Seitliche Container und zusätzliche Ladungssicherung für den Transport grosser Rohstoffmengen.',
       'Abgeschottetes Cockpit und eigene Waffenwerkstatt. Die Vanguard richtet im Raumkampf 60 % mehr Schaden an.',
       'Der Lastkran sitzt an Steuerbord. In der offenen Montagehalle baust du aus deinen Funden Bauteile und Schutzkleidung.',
       'Unter der Kuppel verbinden sich das Forschungslabor und die Krankenstation über ein rundes Atrium.',
       'Gepanzerter Doppelbug und zwei Railguns (+60 % Schaden). Vier getrennte Räume mit Werkstatt, Waffenwerkstatt, Krankenstation und Frachtlager.',
       'Eine mobile Basis mit sechs Räumen. Zwischen Labor, Krankenstation, Navigation, beiden Werkstätten und Frachtlager verläuft ein begrünter Boulevard.',
+      '176 m lang, 106 m Spannweite. Drei Treppen verbinden das Technikdeck mit der Brücke, den Quartieren, dem Bordgarten und der Kantine. Der Bordkoch serviert kostenlose Mahlzeiten.',
     ][id],
   }
 })
@@ -125,13 +128,43 @@ export function showroom(world: World, m: Parts) {
   sign(world, 'Basar   /   Hangar 01', blue, 0, 7.45, -40.66, 15.9, 1.8, Math.PI)
   sign(world, '↑   Schiffshandel   ·   02', gold, 0, 5.7, -19.5, 10, 1.15)
   for (const x of [-4.8, 4.8]) m.tube(black, x, 9.6, -19.5, 0.04, 7.2)
-  sign(world, '↑   Grossschiffe    /    05 – 08', gold, 0, 8.7, -97.3, 20, 2.3)
+  sign(world, '↑   Grossschiffe    /    05 – 09', gold, 0, 8.7, -97.3, 20, 2.3)
   const wide = gallery.extension / 2
-  const depth = gallery.split - gallery.north
+  const depth = gallery.split - gallery.annex
   const middle = gallery.split - depth / 2
   m.box(0x242f40, 0, -0.2, middle, 2 * wide, 0.4, depth)
-  m.pane(0, 11, gallery.north, wide * 2, 22)
-  m.box(dark, 0, 1, gallery.north, wide * 2, 2, 0.3)
+  // The flagship has a higher roof and a clear centre aisle into the north bay.
+  const end = gallery.annex,
+    midZ = (end + gallery.north) / 2,
+    reach = galleryWidth(midZ) / 2
+  const centerX = (gallery.east - reach) / 2
+  m.box(dark, centerX, -0.2, midZ, reach + gallery.east, 0.4, end - gallery.north)
+  m.pane(centerX, 23, gallery.north, reach + gallery.east, 46)
+  world.block(gallery.east, midZ, 0.5, end - gallery.north, 46)
+  sign(world, '↑   09   /   Leviathan IX', gold, 0, 8, end + 1, 19, 2)
+  for (const s of sides) {
+    const reach = s < 0 ? galleryWidth(midZ) / 2 : gallery.east
+    m.box(black, (s * (reach + 8)) / 2, 3, end, reach - 8, 6, 0.4)
+    world.block((s * (reach + 8)) / 2, end, reach - 8, 0.4, 6)
+    if (s > 0) world.block((wide + reach) / 2, end, wide - reach, 0.4, 6)
+    m.pane((s * (reach + 8)) / 2, 26, end, reach - 8, 40)
+    m.pane(s * reach, 23, midZ, end - gallery.north, 46, half)
+    m.pane((s * reach) / 2, 46, midZ, reach, end - gallery.north, 0, 0, half)
+    m.glow(gold, s * 3.1, 0.03, midZ, 0.1, 0.025, end - gallery.north)
+    for (let z = end; z >= gallery.north; z -= 20) {
+      m.box(gray, s * reach, 23, z, 1, 46, 1)
+      m.box(black, (s * reach) / 2, 46, z, reach, 1, 1)
+      m.glow(blue, (s * reach) / 2, 45.4, z, reach, 0.14, 0.22)
+    }
+  }
+  // A lit route follows the near flank all the way to the aft hatch.
+  for (let x = -12; x >= -194; x -= 5) {
+    m.glow(gold, x, 0.05, -194, 2, 0.06, 0.16)
+    if (x % 40 === -12) sign(world, '←  Heckrampe  /  09', gold, x, 4, -194, 7, 1, half)
+  }
+  for (let z = -194; z >= -252; z -= 4) m.glow(gold, -194, 0.05, z, 0.16, 0.06, 2)
+  sign(world, 'Leviathan IX  /  09', gold, -14, 13, midZ, 25, 3, half)
+
   for (const s of sides) {
     m.box(dark, (s * (wide + 5)) / 2, 7, gallery.split, wide - 5, 14, 0.25)
     world.block((s * (wide + 5)) / 2, gallery.split, wide - 5, 0.48, 14)
@@ -141,7 +174,7 @@ export function showroom(world: World, m: Parts) {
     m.pane((s * wide) / 2, 22, middle, wide, depth, 0, 0, half)
     m.glow(gold, 3.1 * s, 0.03, middle, 0.1, 0.025, depth)
     for (let j = 0; j <= 8; j++) {
-      const z = gallery.north + (j * depth) / 8
+      const z = gallery.annex + (j * depth) / 8
       m.box(gray, s * (wide - 0.3), 11, z, 0.6, 22, 0.72)
       m.beam(gray, [s * wide, 14, z], [s * 57, 22, z], 0.45)
       m.box(dark, (s * wide) / 2, 22, z, wide, 1, 0.9)
@@ -149,7 +182,7 @@ export function showroom(world: World, m: Parts) {
       m.box(gray, (s * wide) / 2, 0.01, z, wide, 0.02, 0.13)
     }
   }
-  for (let z = -76; z > -161; z -= 4)
+  for (let z = -76; z > -251; z -= 4)
     for (const s of sides) m.box(gold, 0.48 * s, 0.024, z, 1.1, 0.022, 0.18, 0, -s * 0.42, 0, 0, true)
   for (let z = -32; z >= -60; z -= 3)
     for (const s of sides) m.box(gold, 0.48 * s, 0.024, z, 1.1, 0.022, 0.18, 0, -s * 0.42, 0, 0, true)
@@ -166,10 +199,11 @@ export function showroom(world: World, m: Parts) {
         m.glow(color, x, 0.13, z + t * (wing + 1.9), 2 * bow + 6, 0.04, 0.11)
         m.glow(color, x + t * (bow + 3), 0.13, z, 0.11, 0.04, 2 * wing + 4)
         m.glow(color, ramp, 0.14, z + t * 1.8, 5, 0.04, 0.12)
-        m.tube(gray, x + t * 8, 19.7, z + wing + 2, 0.065, 4.6)
+        const roof = id === leviathan ? 46 : 22
+        m.tube(gray, x + t * 8, (roof + 17.4) / 2, z + wing + 2, 0.065, roof - 17.4)
         for (let j = -bow; j <= bow; j += 2) m.box(gray, x + j, 0.14, z + t * (wing + 1.2), 0.72, 0.04, 0.34)
       }
-      world.block(x, z, 2 * bow, 2 * wing, 12)
+      world.block(x, z, 2 * bow, 2 * wing, id === leviathan ? 35 : 12)
       world.block(x + side * (bow + 1.36), z, 2.8, 3, 0.85)
       sign(world, '0' + (id + 1) + '    /    ' + name, color, x, 16.2, z + wing + 2, 17.5, 2.25)
       sign(world, role, color, x, 14.48, z + wing + 2, 11, 1)

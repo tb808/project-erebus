@@ -1,3 +1,4 @@
+import { decks } from './decks.ts'
 import * as T from 'three'
 import { Parts, blue, dark, gray, white, black, orange, nameplate, shuttle, weaponModel } from './models.ts'
 import { person, pose } from './characters.ts'
@@ -211,7 +212,11 @@ export function bazaar(world: World) {
   const ship = shuttle(world.s.ship, external ? 'flight' : 'land')
   world.playerShip = ship
   ship.rotation.y = Math.PI
-  ship.position.set(0, external ? -1 : 0.06, external ? 72 : 30)
+  ship.position.set(
+    0,
+    external ? -1 : 0.06,
+    external ? Math.max(72, 48 + Math.hypot(decks[world.s.ship].bow, decks[world.s.ship].wing)) : 30,
+  )
   scene.add(ship)
   if (external) {
     ship.rotation.y = Math.PI * 0.77

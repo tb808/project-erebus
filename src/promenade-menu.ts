@@ -1,6 +1,6 @@
 import type { Engine } from './engine.ts'
 import type { Interface } from './ui.ts'
-import { eat, equipmentSlots, finishes, lookPrice, styles, venues, wear } from './promenade.ts'
+import { eat, equipmentSlots, finishes, lookPrice, styles, eateries, wear } from './promenade.ts'
 
 const hex = (c: number) => '#' + c.toString(16).padStart(6, '0')
 const swatch = (i: number) =>
@@ -15,7 +15,7 @@ export class PromenadeMenu {
   private receipt = ''
   render(e: Engine, b: Interface['btn'], index: number, keep: boolean, update: () => void) {
     const s = e.s,
-      venue = venues[index]
+      venue = eateries[index]
     if (!keep) {
       this.receipt = ''
       this.tab = -1
@@ -23,7 +23,7 @@ export class PromenadeMenu {
     }
     if (venue.menu.length) {
       return `<section class="diner" style="--venue:${hex(venue.color)}">
-        <small>Meridian　/　Deck 02</small>
+        <small>${venue.id === 'galley' ? 'Leviathan IX　/　Deck 02 · Gratis für die Crew' : 'Meridian　/　Deck 02'}</small>
         <h3>${venue.name}</h3>
         <div class="diner-health">Gesundheit <strong>${Math.ceil(s.hp)} / 100</strong></div>
         <div class="health-track"><div style="width:${s.hp}%"></div></div>
@@ -32,7 +32,7 @@ export class PromenadeMenu {
             ([name, health, price], i) => `<div class="row">
           <div><strong>${name}</strong><small>+${health} Gesundheit</small></div>
           ${b(
-            'Essen · ' + price + ' CR',
+            price ? 'Essen · ' + price + ' CR' : 'Gratis essen',
             () => {
               const healed = eat(s, index, i)
               if (!healed) return
