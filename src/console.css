@@ -1112,3 +1112,89 @@
     height: 340px;
   }
 }
+.diner {
+  max-width: 600px;
+  margin: 2vh auto;
+  padding: clamp(15px, 3vw, 38px);
+  background: #17262b;
+  border: 1px solid var(--console-line);
+  border-top: 4px solid var(--venue);
+}
+.console .diner h3 {
+  font-size: clamp(24px, 3vw, 40px);
+  color: var(--venue);
+  margin: 10px 0 24px;
+}
+.diner-health {
+  display: flex;
+  justify-content: space-between;
+}
+.health-track {
+  background: #0a141b;
+  height: 7px;
+  margin: 10px 0 18px;
+}
+.health-track div {
+  background: #79e9c4;
+  height: 100%;
+}
+.diner .row {
+  padding: 15px 12px;
+  gap: 12px;
+}
+.diner .row small {
+  display: block;
+  margin-top: 5px;
+  color: #79e9c4;
+}
+.atelier .kit-tabs {
+  gap: 3px;
+  padding: 8px;
+}
+.atelier .kit-tabs button {
+  font-size: 13px;
+}
+.atelier-list {
+  padding: 8px;
+  display: grid;
+  gap: 4px;
+}
+.atelier-list button {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 6px 10px;
+  min-height: 34px;
+}
+.atelier-list button.active {
+  border-color: #c59cff;
+  background: #352d45;
+  color: white;
+}
+.atelier-list span {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.atelier-list i {
+  width: 22px;
+  height: 16px;
+  border-radius: 3px;
+  box-shadow: 0 0 0 1px #ffffff42;
+}
+.atelier-order {
+  padding: 10px 14px;
+  border-top: 1px solid var(--console-line);
+}
+.atelier-order .flex {
+  margin: 10px 0;
+}
+.atelier .pilot-stage {
+  background: radial-gradient(ellipse at 48% 44%, #5d506f, #121926 80%);
+}
+@media (min-width: 531px) {
+  .atelier > section:first-child {
+    position: sticky;
+    top: 0;
+  }
+}

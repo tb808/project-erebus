@@ -1,6 +1,7 @@
 import * as T from 'three'
 import { Parts, shuttle, weaponModel } from './models.ts'
 import type { Game } from './state.ts'
+import { finishes } from './promenade.ts'
 import { worlds } from './data.ts'
 
 const rubber = 0x222b2d
@@ -9,12 +10,15 @@ const alloy = 0x6e7775
 const signal = 0xe89349
 const led = 0x9eeaff
 
-function pilot(state: Game) {
+export function pilot(state: Game, display = false) {
+  const [helmet, body, pack, paint] = state.look
+  const [, base, accent, light] = finishes[paint]
+  const led = paint ? light : 0x9eeaff
   const armored = !!state.inv.Panzerung && state.armor
   const cold = state.tech.includes(1)
   const heat = state.tech.includes(2)
-  const plates = armored ? 0x818d82 : ceramic
-  const trim = heat ? 0xda5336 : cold ? 0x79afb6 : signal
+  const plates = paint ? base : armored ? 0x818d82 : ceramic
+  const trim = paint ? accent : heat ? 0xda5336 : cold ? 0x79afb6 : signal
   const suit = new Parts()
   const box = suit.box.bind(suit)
   const ball = suit.ball.bind(suit)
@@ -95,18 +99,142 @@ function pilot(state: Game) {
     suit.tube(rubber, 0, 1.687, 0.183, 0.045, 0.046, Math.PI / 2)
     for (let slit = 0; slit < 3; slit++) box(alloy, 0, 1.67 + slit * 0.016, 0.208, 0.051, 0.005, 0.006)
   }
+  // All attachments share the same hardpoints so mixed sets stay aligned.
+  if (helmet === 3) suit.ring(led, 0, 2.01, 0, 0.213, 0.014, Math.PI / 2, true)
+  if (helmet === 5) ball(plates, 0, 1.79, -0.053, 0.201, 0.212, 0.174)
+  if (body === 3) {
+    suit.tube(trim, 0, 1.46, 0.246, 0.116, 0.045, Math.PI / 2)
+    suit.tube(led, 0, 1.46, 0.274, 0.077, 0.018, Math.PI / 2, 0, 0.077, 20, true)
+  }
+  if (body === 5)
+    for (let i = 0; i < 20; i++) {
+      const a = (i * Math.PI) / 10
+      ball(i % 2 ? ceramic : 0xb7c4ca, 0.23 * Math.sin(a), 1.622, 0.168 * Math.cos(a), 0.064)
+    }
+  if (body === 6) {
+    suit.tube(trim, 0, 1.62, 0, 0.218, 0.086, 0, 0, 0.24)
+    soft(0, 1.03, -0.423, 0.55, 1.18, 0.047, 0x252238)
+  }
+  if (pack === 3) suit.ring(led, 0, 1.41, -0.435, 0.475, 0.022, 0, true)
+  if (pack === 5) {
+    soft(0, 1.31, -0.394, 0.59, 0.78, 0.34, plates)
+    for (const y of [1.11, 1.51]) soft(0, y, -0.569, 0.57, 0.061, 0.035, trim)
+  }
+  for (const j of [-1, 1]) {
+    if (helmet === 1) {
+      soft(j * 0.163, 1.79, 0, 0.09, 0.24, 0.29, trim)
+      soft(j * 0.075, 1.845, 0.151, 0.17, 0.049, 0.071, plates)
+    } else if (helmet === 2) {
+      soft(j * 0.18, 1.874, -0.031, 0.047, 0.242, 0.132, trim, -j * 0.49)
+      soft(j * 0.079, 1.827, 0.169, 0.179, 0.027, 0.044, plates, j * 0.21)
+    } else if (helmet === 4) {
+      if (j === 1) suit.tube(plates, 0, 1.89, 0, 0.234, 0.071, 0, 0, 0.12, 10)
+      suit.beam(trim, [0, 1.9, 0.18], [0.185 * j, 1.989, 0.14], 0.034)
+      suit.beam(trim, [0.185 * j, 1.989, 0.14], [0.21 * j, 2.076, 0.12], 0.019)
+    } else if (helmet === 5) {
+      ball(ceramic, j * 0.148, 1.764, 0.082, 0.059, 0.104, 0.092)
+    } else if (helmet === 6) {
+      suit.beam(trim, [j * 0.128, 1.864, 0], [j * 0.21, 2.056, 0], 0.014)
+      ball(led, j * 0.21, 2.056, 0, 0.024, 0.024, 0.024, true)
+    }
+    if (body === 1) {
+      soft(j * 0.33, 1.525, 0, 0.267, 0.255, 0.337, plates, j * 0.22)
+      soft(j * 0.34, 1.52, 0.173, 0.223, 0.063, 0.018, trim, j * 0.22)
+      soft(j * 0.18, 0.398, 0.142, 0.215, 0.396, 0.104)
+    } else if (body === 2) {
+      soft(j * 0.111, 1.471, 0.251, 0.34, 0.076, 0.042, trim, j * 0.68)
+      soft(j * 0.354, 1.603, 0.014, 0.358, 0.075, 0.21, plates, j * 0.58)
+    } else if (body === 3) {
+      suit.ring(led, j * 0.31, 1.517, 0, 0.157, 0.014, Math.PI / 2, true)
+      for (let k = 0; k < 3; k++)
+        soft(j * (0.24 + 0.06 * k), 1.55 + 0.044 * k, 0, 0.046, 0.214, 0.146, trim, -j * 0.54)
+    } else if (body === 4) {
+      for (let k = 0; k < 4; k++) {
+        soft(
+          j * (0.32 + 0.024 * k),
+          1.568 - 0.064 * k,
+          0,
+          0.203,
+          0.057,
+          0.316,
+          k % 2 ? trim : plates,
+          j * 0.19,
+        )
+        soft(
+          j * (0.22 + 0.022 * k),
+          0.987 - 0.072 * k,
+          0.091,
+          0.179,
+          0.068,
+          0.241,
+          k % 2 ? plates : trim,
+          j * 0.14,
+        )
+      }
+    } else if (body === 5) {
+      soft(j * 0.269, 0.935, 0, 0.151, 0.231, 0.221, trim)
+      ball(plates, j * 0.27, 1.48, 0, 0.157, 0.148, 0.154)
+    } else if (body === 6) {
+      soft(j * 0.24, 1.028, -0.459, 0.041, 1.16, 0.028, trim)
+      soft(j * 0.339, 1.52, 0, 0.107, 0.324, 0.191, plates, -j * 0.63)
+    }
+    if (pack === 1) {
+      suit.tube(plates, j * 0.226, 1.394, -0.352, 0.122, 0.73)
+      for (const y of [1.14, 1.66]) suit.tube(trim, j * 0.226, y, -0.352, 0.13, 0.064)
+    } else if (pack === 2) {
+      for (let k = 0; k < 3; k++)
+        soft(
+          j * (0.44 - 0.052 * k),
+          1.607 - 0.127 * k,
+          -0.334,
+          0.728 - 0.11 * k,
+          0.121,
+          0.082,
+          k === 1 ? trim : plates,
+          j * 0.482,
+        )
+    } else if (pack === 4) {
+      suit.beam(rubber, [-0.273 * j, 0.684, -0.439], [0.352 * j, 1.757, -0.439], 0.046)
+      suit.beam(trim, [0.352 * j, 1.757, -0.439], [0.48 * j, 1.987, -0.439], 0.034)
+      soft(j * 0.353, 1.757, -0.439, 0.241, 0.031, 0.132, trim, j * 0.53)
+    } else if (pack === 6) {
+      for (let k = 0; k < 4; k++)
+        suit.put(
+          new T.OctahedronGeometry(1).scale(0.084, 0.427, 0.071),
+          k % 2 ? led : trim,
+          j * (0.211 + k * 0.11),
+          1.604 - k * 0.14,
+          -0.393,
+          0,
+          0,
+          -j * (0.38 + k * 0.426),
+          k % 2 === 1,
+        )
+    }
+  }
   const model = suit.done()
   const visor = new T.Mesh(
     new T.SphereGeometry(1, 40, 24),
-    new T.MeshPhysicalMaterial({ color: 0x0e3040, roughness: 0.21, metalness: 0.53, clearcoat: 1 }),
+    new T.MeshPhysicalMaterial({
+      color: paint ? accent : 0x0e3040,
+      roughness: 0.21,
+      metalness: 0.53,
+      clearcoat: 1,
+    }),
   )
   visor.position.set(0, 1.777, 0.122)
   visor.scale.set(0.12, 0.078, 0.06)
   model.add(visor)
   const reflection = new Parts()
   reflection.box(0x3d8193, -0.025, 1.786, 0.179, 0.114, 0.014, 0.005, 0, 0.18, 0.14, 0.002, true)
+  if (helmet === 6)
+    for (let i = -1; i <= 1; i++) {
+      reflection.tube(rubber, i * 0.082, 1.772, 0.178, 0.045, 0.055, Math.PI / 2)
+      reflection.tube(led, i * 0.082, 1.772, 0.209, 0.032, 0.014, Math.PI / 2, 0, 0.032, 12, true)
+    }
   model.add(reflection.done())
-  const weapon = weaponModel(state.gun, state.mods)
+  if (display) return model
+  const weapon = weaponModel(state.gun, state.mods, false, paint ? base : undefined)
   weapon.scale.setScalar(state.gun ? 0.73 : 0.65)
   weapon.rotation.set(-1.16, -0.29, 0.13)
   weapon.position.set(0.411, 1.02, 0.156)
@@ -256,7 +384,12 @@ export class Inspection {
       this.mode = 'weapon'
       if (changed) this.resetView()
       this.weaponId = weapon.id
-      const mesh = weaponModel(weapon.id, weapon.mods)
+      const mesh = weaponModel(
+        weapon.id,
+        weapon.mods,
+        false,
+        state.look[3] ? finishes[state.look[3]][1] : undefined,
+      )
       const bounds = new T.Box3().setFromObject(mesh)
       // Reserve room for all attachments. Keep the receiver fixed during comparisons.
       bounds.min.y = -0.29
@@ -385,7 +518,8 @@ export class Inspection {
       const fit = Math.max((this.weaponSize.z * 2.13) / this.camera.aspect, this.weaponSize.y * 2.46)
       this.camera.position.set(0, 0, fit / this.zoom)
       this.model.rotation.x = this.pitch
-    } else if (this.mode === 'pilot') this.camera.position.set(0, 0.14, 4.13 * distance)
+    } else if (this.mode === 'pilot')
+      this.camera.position.set(0, 0.14, 4.4 * Math.max(distance, 0.8 / this.camera.aspect))
     else this.camera.position.set(0, 1.36, 2.86 * distance)
     this.camera.lookAt(0, 0, 0)
     this.camera.updateProjectionMatrix()

@@ -1,3 +1,4 @@
+import { trackedRequest } from './promenade.ts'
 import { trackedContract, contractTarget } from './contracts.ts'
 import { buildings, research, worlds, recipes, type Stock } from './data.ts'
 import { missingTrace } from './operations.ts'
@@ -151,6 +152,7 @@ export function taskHint(s: Game) {
 }
 
 export function taskTarget(s: Game, points: Point[]) {
+  if(s.upper)return trackedRequest(s)?.target ?? s.waypoint
   const contract = trackedContract(s)
   if (contract) return contractTarget(s, contract)
   if (s.waypoint) return s.waypoint

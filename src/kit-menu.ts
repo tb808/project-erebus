@@ -2,6 +2,7 @@ import { ships, weapons } from './data.ts'
 import { count, add, weight, limit, storage, mag, magazineSize, ammo, maxShield, unlock } from './state.ts'
 import { Inspection, itemKind, itemTint, type WeaponView } from './inspection.ts'
 import type { Engine } from './engine.ts'
+import { finishes, styles } from './promenade.ts'
 
 type Button = (label: string, action: () => void, disabled?: boolean, css?: string, aria?: string) => string
 type Buy = (cost: number, action: () => void, label?: string, disabled?: boolean) => string
@@ -75,11 +76,16 @@ export class KitMenu {
     this.tab = 'Modifikationen'
   }
 
-  attach(menu: HTMLElement, e: Engine) {
+  attach(menu: HTMLElement, e: Engine, look?: number[]) {
     const stage = menu.querySelector<HTMLElement>('.inspection-stage')
     if (!stage) return
     const item = stage.dataset.item
-    this.preview.mount(stage, e.s, item, stage.classList.contains('weapon-stage') ? this.view : undefined)
+    this.preview.mount(
+      stage,
+      look ? { ...e.s, look } : e.s,
+      item,
+      stage.classList.contains('weapon-stage') ? this.view : undefined,
+    )
     if (item === undefined) {
       // Reuse the preview across equipment tabs and after equipment changes.
       menu.querySelector('[data-rotate="left"]')?.addEventListener('click', () => this.preview.rotate(-0.48))
@@ -383,6 +389,7 @@ export class KitMenu {
         }
       </div>
       ${installed ? '<p class="kit-note">' + installed + '</p>' : ''}
+      <p class="kit-note">Nova Atelier · ${s.look.map((id, i) => (i === 3 ? finishes[id][0] : styles[id][i + 1])).join(' · ')}</p>
       <h3 class="kit-subhead">Waffen</h3>
       ${s.guns.map(weaponRow).join('')}
       <dl class="kit-data weapon-data">

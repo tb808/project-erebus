@@ -11,6 +11,8 @@ import { validate } from '../src/save.ts'
 import { access, finalStep, stepOf } from '../src/story.ts'
 import { locked } from '../src/system.ts'
 import { stores, hall } from '../src/meridian.ts'
+import { elevators, requests, venues, requestInfo, eat, wear, lookPrice } from '../src/promenade.ts'
+import { taskTarget } from '../src/campaign.ts'
 import { destinations, planets, meridian, placeShip, position, starRadius } from '../src/system.ts'
 
 function pilot() {
@@ -94,6 +96,121 @@ test('Andocken, Stationsplan, alle Ladentheken und Rückflug', () => {
   assert.equal(e.s.mode, 'space')
   assert.equal(e.near().id, 'dock')
   dispose(e.world.scene)
+})
+
+test('Meridian · Beide Aufzüge und alle Ziele auf Deck 02 sind zu Fuss erreichbar', () => {
+  const e = pilot()
+  placeShip(e.s, meridian)
+  e.interact()
+  const use = (id, x, z) => {
+    assert.equal(e.world.solid(x, z, 0), false, id)
+    Object.assign(e.s, { x, z })
+    assert.equal(e.near()?.id, id)
+    e.interact()
+  }
+  const [south, north] = elevators
+  use(south.id, south.x + 2, south.z)
+  assert.ok(e.s.upper)
+  assert.equal(e.near().id, south.id)
+  assert.ok(!e.world.solid(e.s.x, e.s.z, 0))
+  const s = e.s
+  const paths = new Set()
+  const queue = [[0, 49]]
+  const seen = new Set()
+  for (const [x, z] of queue) {
+    if (Math.abs(x) > 39 || Math.abs(z) > 55) continue
+    const key = x + ':' + z
+    if (seen.has(key)) continue
+    seen.add(key)
+    if (e.world.solid(x, z, 0)) continue
+    for (const p of e.world.points) if (Math.hypot(x - p.pos.x, z - p.pos.z) < 2.5) paths.add(p.id)
+    queue.push([x + 1, z], [x - 1, z], [x, z + 1], [x, z - 1])
+  }
+  for (const p of e.world.points) assert.ok(paths.has(p.id), p.name)
+  for (const v of venues) {
+    use(v.id, v.x - 2 * Math.sign(v.x), v.z)
+    assert.equal(e.ui.menu, v.menu.length ? 26 : 27)
+  }
+  const press = (...keys) => keys.forEach((key) => e.encounter.key(key))
+  for (const [i, job] of requests.entries()) {
+    const speak = () => use(job.id, job.x - 2 * Math.sign(job.x), job.z)
+    const { credits, xp, hp } = s
+    speak()
+    press('Space', 'Digit2', 'Space')
+    assert.equal(s.errands[i], 0)
+    speak()
+    press('Space', 'Digit1', 'Space')
+    for (const id of job.steps) {
+      assert.equal(taskTarget(s, e.world.points), id)
+      const p = e.world.points.find((q) => q.id === id)
+      use(id, p.pos.x - 2 * Math.sign(p.pos.x), p.pos.z)
+      if (job.id === 'remy' && id === 'cooler') {
+        const assembly = e.encounter.assembly
+        assert.equal(taskTarget(s, e.world.points), id)
+        Object.assign(assembly, assembly.target)
+        e.updateAssembly(1, new Set(['KeyE']))
+      }
+    }
+    assert.ok(requestInfo(s, i).ready)
+    assert.equal(taskTarget(s, e.world.points), job.id)
+    assert.equal(s.credits, credits)
+    assert.equal(s.hp, hp)
+    speak()
+    press('Space')
+    assert.ok(requestInfo(s, i).paid)
+    speak()
+    press('Space')
+    assert.equal(s.credits, credits + job.reward)
+    assert.equal(s.xp, xp + 75)
+    assert.deepEqual(validate(structuredClone(s)), s)
+  }
+  use(north.id, 0, north.upperZ + 2)
+  assert.equal(e.s.upper, false)
+  assert.equal(e.near().id, north.id)
+  assert.ok(!e.world.solid(e.s.x, e.s.z, 0))
+  assert.deepEqual(e.s.errands, s.errands)
+  dispose(e.world.scene)
+})
+
+test('Alle Gerichte heilen sofort, maximal auf 100 und nur bei ausreichendem Guthaben', () => {
+  for (const [i, venue] of venues.entries())
+    for (const [j, [, hp, price]] of venue.menu.entries()) {
+      const s = fresh()
+      s.credits = price - 1
+      s.hp = 1
+      assert.equal(eat(s, i, j), 0)
+      assert.equal(s.hp, 1)
+      s.credits = price * 3
+      assert.equal(eat(s, i, j), Math.min(99, hp))
+      s.hp = 99.5
+      assert.equal(eat(s, i, j), 0.5)
+      assert.equal(s.hp, 100)
+      assert.equal(eat(s, i, j), 0)
+      assert.equal(s.credits, price)
+    }
+})
+
+test('Atelier · gemischte Teile nur einmal kaufen, alte Spielstände übernehmen', () => {
+  const s = fresh()
+  const old = structuredClone(s)
+  for (const key of ['upper', 'errands', 'look', 'collection']) delete old[key]
+  assert.deepEqual(validate(old), s)
+  const look = [4, 1, 6, 7]
+  const price = lookPrice(s, look)
+  s.credits = price - 1
+  assert.equal(wear(s, look), false)
+  assert.deepEqual(s.collection, [])
+  s.credits = price
+  assert.ok(wear(s, look))
+  assert.equal(s.credits, 0)
+  assert.ok(wear(s, [0, 0, 0, 0]))
+  assert.equal(lookPrice(s, look), 0)
+  assert.ok(wear(s, look))
+  assert.deepEqual(validate(JSON.parse(JSON.stringify(s))).look, look)
+  assert.throws(() => validate({ ...s, look: [7, 0, 0, 0] }))
+  assert.throws(() => validate({ ...s, collection: [] }))
+  assert.throws(() => validate({ ...s, upper: true }))
+  assert.throws(() => validate({ ...s, errands: [5, 0, 0, 0] }))
 })
 
 test('Alle Ausstellungsschiffe lassen sich umrunden, besichtigen und ohne Start wieder verlassen', () => {

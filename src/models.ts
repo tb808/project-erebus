@@ -711,16 +711,32 @@ export function drone(type: string, accent: number) {
   }
   return m.done()
 }
-export function weaponModel(id: number, mods: readonly string[], gloves = false) {
-  return gun(id, mods.includes(id + 's'), mods.includes(id + 'm'), false, gloves, mods.includes(id + 'g'))
+export function weaponModel(id: number, mods: readonly string[], gloves = false, tint?: number) {
+  return gun(
+    id,
+    mods.includes(id + 's'),
+    mods.includes(id + 'm'),
+    false,
+    gloves,
+    mods.includes(id + 'g'),
+    tint,
+  )
 }
 
-export function gun(id: number, scope: boolean, ext: boolean, tool: boolean, gloves = true, grip = false) {
+export function gun(
+  id: number,
+  scope: boolean,
+  ext: boolean,
+  tool: boolean,
+  gloves = true,
+  grip = false,
+  tint?: number,
+) {
   const m = new Parts(),
     b = m.box.bind(m),
     t = m.tube.bind(m)
   const l = tool ? 0.28 : [0.29, 0.44, 0.58, 0.54, 0.76, 0.48, 0.56][id],
-    c = tool ? orange : [0xb9b8ae, gray, white, orange, 0x838677, blue, 0xbe78ff][id]
+    c = tint ?? (tool ? orange : [0xb9b8ae, gray, white, orange, 0x838677, blue, 0xbe78ff][id])
   // Local space in metres, muzzle along -Z
   b(dark, 0, -0.085, 0.004, 0.066, 0.19, 0.085, -0.22, 0, 0, 0.014)
   b(black, 0, -0.012, -0.09, 0.076, 0.067, 0.29, 0, 0, 0, 0.009)
@@ -811,7 +827,7 @@ export function gun(id: number, scope: boolean, ext: boolean, tool: boolean, glo
     b(black, 0, -0.1, -0.136, 0.057, ext ? 0.28 : 0.17, 0.094, 0.22)
     for (let i = 0; i < 10; i++) b(black, 0, 0.069, -0.05 - i * 0.021, 0.067, 0.012, 0.014)
     if (gloves) {
-      b(gray, -0.09, -0.19, -0.2, 0.117, 0.17, 0.43, 0.62, -0.41, 0, 0.033)
+      b(tint ?? gray, -0.09, -0.19, -0.2, 0.117, 0.17, 0.43, 0.62, -0.41, 0, 0.033)
       b(black, -0.025, -0.085, -0.27, 0.126, 0.11, 0.124, 0, 0, 0.37, 0.03)
     }
   }
@@ -841,7 +857,7 @@ export function gun(id: number, scope: boolean, ext: boolean, tool: boolean, glo
     }
   }
   if (gloves) {
-    b(gray, 0.028, -0.247, 0.165, 0.14, 0.156, 0.29, -0.54, 0.22, 0, 0.04)
+    b(tint ?? gray, 0.028, -0.247, 0.165, 0.14, 0.156, 0.29, -0.54, 0.22, 0, 0.04)
     b(black, 0, -0.13, 0.035, 0.116, 0.125, 0.116, -0.22, 0, 0, 0.029)
     for (let i = 0; i < 4; i++) b(dark, -0.025, -0.08 - i * 0.024, -0.03, 0.087, 0.023, 0.04, 0, 0, 0, 0.007)
   }

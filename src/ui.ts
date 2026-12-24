@@ -26,6 +26,8 @@ import type { Engine } from './engine.ts'
 import { KitMenu } from './kit-menu.ts'
 import { StarMenu } from './star-menu.ts'
 import { hall, stores } from './meridian.ts'
+import { PromenadeMenu } from './promenade-menu.ts'
+import { promenade, requests, requestInfo } from './promenade.ts'
 import { berths, gallery, galleryWidth } from './showroom.ts'
 import { decks, boardingZ } from './decks.ts'
 import { landing } from './landing.ts'
@@ -91,6 +93,8 @@ const labels = [
   'Einsatz',
   'Schiffshandel',
   'Krankenstation',
+  'Speisekarte',
+  'Nova Atelier',
 ]
 export class Interface {
   private selectedShip = 0
@@ -102,6 +106,7 @@ export class Interface {
   callbacks: (() => void)[] = []
   slots: (Slot | undefined)[] = []
   kit = new KitMenu()
+  private promenadeMenu = new PromenadeMenu()
   starMenu = new StarMenu()
   unmountSurfaceMap?: () => void
   e: Engine
@@ -251,6 +256,9 @@ export class Interface {
       back = true
     const gain = (k: string, n: number) =>
       weight(inv) + n * (['Munition', 'Zellen'].includes(k) ? 0.02 : 0.5) <= limit(s)
+    if (s.upper && near && ((i === 26 && near.kind === 'diner') || (i === 27 && near.kind === 'atelier'))) {
+      html = this.promenadeMenu.render(e, b, near.index, keep, update)
+    }
     if (i === 0) {
       html =
         card(
@@ -383,6 +391,34 @@ export class Interface {
           )
           .join('')}</details>
       </section>`
+      if (s.mode === 'station' || s.errands.some(Boolean)) {
+        html +=
+          '<section class="journal-quests"><h3>Meridian · Deck 02</h3><div class="grid">' +
+          requests
+            .map((job, i) => {
+              const { hint, paid, phase } = requestInfo(s, i)
+              return card(
+                job.title,
+                '<small>' +
+                  job.name +
+                  ' · ' +
+                  job.reward +
+                  ' CR · 75 XP</small><p>' +
+                  job.brief +
+                  '</p><b>' +
+                  hint +
+                  '</b>',
+                paid || !s.upper
+                  ? ''
+                  : b(phase ? 'Auftrag verfolgen' : 'Person markieren', () => {
+                      s.waypoint = job.id
+                      this.close()
+                    }),
+              )
+            })
+            .join('') +
+          '</div></section>'
+      }
       const offers = localContracts(s.p)
       if (s.mode === 'land')
         html += `<section class="journal-quests special-jobs">
@@ -508,15 +544,25 @@ export class Interface {
     }
     if (i === 4 && s.mode === 'station' && s.tour < 0) {
       const coords = (x: number, z: number) =>
-        `left:${50 + (100 * x) / (z < hall.north ? galleryWidth(z) : hall.width)}%;top:${z < gallery.split ? (21 * (z - gallery.north)) / (gallery.split - gallery.north) : 21 + (79 * (z - gallery.split)) / (hall.south - gallery.split)}%`
-      const points = e.world.points.filter((q) => ['shop', 'launch', 'display', 'broker'].includes(q.kind))
-      html = `<section class="station-plan"><div class="deck">
+        s.upper
+          ? `left:${50 + (100 * x) / promenade.width}%;top:${50 + (100 * z) / promenade.depth}%`
+          : `left:${50 + (100 * x) / (z < hall.north ? galleryWidth(z) : hall.width)}%;top:${z < gallery.split ? (21 * (z - gallery.north)) / (gallery.split - gallery.north) : 21 + (79 * (z - gallery.split)) / (hall.south - gallery.split)}%`
+      const points = e.world.points.filter((q) =>
+        ['shop', 'launch', 'display', 'broker', 'deckLift', 'host', 'diner', 'atelier', 'errand'].includes(
+          q.kind,
+        ),
+      )
+      html = `<section class="station-plan"><div class="deck ${s.upper ? 'promenade' : 'basar'}">
         <span class="atrium">◉</span>
         ${points
           .map(
             (q) =>
-              `<div style="${q.kind === 'display' ? coords(berths[q.index].x, berths[q.index].z) : coords(q.pos.x, q.pos.z)}">${b(
-                q.name,
+              `<div class="pin-${q.kind}" style="${q.kind === 'display' ? coords(berths[q.index].x, berths[q.index].z) : coords(q.pos.x, q.pos.z)}">${b(
+                q.kind === 'deckLift'
+                  ? (s.upper ? '' : q.pos.x < 0 ? '← ' : '→ ') + q.name.split(' · ')[0]
+                  : q.kind === 'host'
+                    ? (requestInfo(s, q.index).paid ? '✓ ' : '◆ ') + q.name
+                    : q.name,
                 () => {
                   s.waypoint = q.id
                   this.close()
@@ -527,12 +573,21 @@ export class Interface {
           )
           .join('')}
         <i style="${coords(s.x, s.z)};transform:translate(-50%,-50%) rotate(${-s.yaw}rad)">▲</i>
-      </div><div><small>Meridian / Deck 01</small><h3>Stationsplan</h3>
-      <p>Wähle einen Stand oder ein Schiff als Ziel. Das Dreieck zeigt deine Position und Blickrichtung.</p>
+      </div><div><small>Meridian / Deck 0${s.upper ? 2 : 1}</small><h3>Stationsplan</h3>
+      <p>Wähle ein Ziel für die Wegmarkierung. Das Dreieck zeigt deine Position und Blickrichtung.</p>
+      ${
+        s.upper
+          ? `<h3>Promenade</h3>
+      <p>◆ Sprich mit Ika, Noor, Sora und Remy. Mit J verfolgst du deine Aufträge.</p>
+      <p>Die drei Restaurants füllen deine Gesundheit auf. Im Nova Atelier kannst du deine Ausrüstung anprobieren und lackieren.</p>
+      <p>Beide Aufzüge führen zum Basar auf Deck 01.</p>`
+          : `<h3>Deck 02 · Promenade</h3>
+      <p>Fahre mit E im Lift Süd oder Nord zu Aufträgen, Restaurants, Orbit Döner und dem Nova Atelier.</p>
       <h3>Hangar 02 · Schiffshandel</h3>
       <p>Folge den goldenen Pfeilen nach Norden. Hinter den ersten vier Schiffen liegen die Grossschiffe auf den Plätzen 05 bis 08. Mit E öffnest du das Terminal oder steigst an der Heckrampe ein.</p>
       <p>Im Freihandel findest du Waren aus allen sechs Welten. Die Werft bietet Reparaturen und Upgrades an.</p>
-      <p>Geh zum Schiff in Hangar 01 und drücke E, um abzudocken.</p>
+      <p>Geh zum Schiff in Hangar 01 und drücke E, um abzudocken.</p>`
+      }
       ${
         s.waypoint
           ? b('Markierung entfernen', () => {
@@ -993,7 +1048,7 @@ export class Interface {
     menu.innerHTML = inGame
       ? `<section class="panel console-panel">${nav}<div class="console-page">
           <header>
-            <div class="console-heading"><small>${locationName(s)}</small><h2>${i === 4 && s.mode === 'station' ? (s.tour >= 0 ? 'Borddeck' : 'Basar') : labels[i]}</h2></div>
+            <div class="console-heading"><small>${locationName(s)}</small><h2>${i === 4 && s.mode === 'station' ? (s.upper ? 'Promenade' : s.tour >= 0 ? 'Borddeck' : 'Basar') : labels[i]}</h2></div>
             <div class="console-balance"><small>Guthaben</small><b>${s.credits.toLocaleString('de-CH')} CR</b></div>
             ${close}
           </header>
@@ -1011,7 +1066,7 @@ export class Interface {
         navigation.getBoundingClientRect().left -
         navigation.clientWidth / 3
     }
-    this.kit.attach(menu, e)
+    this.kit.attach(menu, e, i === 27 ? this.promenadeMenu.look : undefined)
     this.starMenu.attach(menu, e)
     if (focused) {
       const name = focused.getAttribute('aria-label') ?? focused.textContent

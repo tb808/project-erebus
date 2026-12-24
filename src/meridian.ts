@@ -4,6 +4,8 @@ import { person, pose } from './characters.ts'
 import { planetMaterial } from './orbit.ts'
 import type { World } from './world.ts'
 import { showroom } from './showroom.ts'
+import { lifts, upperDeck } from './upper-deck.ts'
+import { elevators } from './promenade.ts'
 
 const gold = 0xffbf62,
   mint = 0x57ffd1,
@@ -147,6 +149,8 @@ function kiosk(index: number) {
 
 export const hall = { width: 30, north: -40, south: 40, entry: 19, launch: 23 }
 export function bazaar(world: World) {
+  if (world.s.upper) return upperDeck(world)
+  lifts(world)
   const m = new Parts()
   const scene = world.scene
   const c = 0x344257
@@ -230,6 +234,16 @@ export function bazaar(world: World) {
   m.ring(gold, 0, 0.025, 30, 9, 0.09, half, true)
   m.box(dark, 0, 6.2, 18, 30, 1.8, 1)
   const sign = new T.Group()
+  nameplate(
+    sign,
+    '↖  Lift Süd   /   Deck 02   •   Essen   •   Atelier   •   Aufträge',
+    mint,
+    15,
+    0.91,
+    4.81,
+    18.52,
+    false,
+  )
   scene.add(sign)
   nameplate(sign, 'Meridian  /  Basar', gold, 11, 1.46, 6.2, 18.52, false)
   for (const j of sides) {
@@ -275,6 +289,7 @@ export function bazaar(world: World) {
   m.ring(gold, 0, 3.36, -8, 2.22, 0.034, 1.12, true)
   for (const j of sides)
     for (const z of [4, -20, -34]) {
+      if (elevators.some((l) => l.z === z && Math.sign(l.x) === j)) continue
       const x = 9.2 * j
       m.box(white, x, 0.29, z, 4, 0.58, 1.53)
       m.box(dark, x, 0.61, z, 4, 0.12, 1.58)

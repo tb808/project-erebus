@@ -65,6 +65,15 @@ import { landLimit, expeditions, survey } from './expeditions.ts'
 import { Sound } from './audio.ts'
 import { Interface, el } from './ui.ts'
 import { hall } from './meridian.ts'
+import {
+  advanceRequest,
+  elevators,
+  finishes,
+  promenade,
+  requestInfo,
+  errandAt,
+  trackedRequest,
+} from './promenade.ts'
 import { berths, gallery, galleryWidth } from './showroom.ts'
 import { decks, boardingZ } from './decks.ts'
 import { landing, onApron, reservedForLanding } from './landing.ts'
@@ -218,6 +227,14 @@ export class Engine {
       (world) => {
         // Added equipment may occupy the saved position in an older cabin.
         if ((data.mode === 'cabin' || data.tour >= 0) && world.solid(data.x, data.z, data.y)) data.x = 0
+        if (
+          data.mode === 'station' &&
+          !data.upper &&
+          data.tour < 0 &&
+          elevators.some((l) => Math.abs(l.z - data.z) < 2.7 && Math.abs(l.x - data.x) < 4.1) &&
+          world.solid(data.x, data.z, data.y)
+        )
+          data.x = Math.sign(data.x) * 5.5
         // A save from before the expansion may now be inside a wall.
         if (data.mode === 'land') {
           const ground = world.ground(data.x, data.z)
@@ -497,7 +514,12 @@ export class Engine {
       m.box(dark, 0, -0.58, -0.88, 0.67, 0.26, 0.4, 0.42)
       for (let j = -3; j <= 3; j++) m.glow(blue, j * 0.073, -0.44, -0.78, 0.05, 0.02, 0.01)
       this.hand = m.done()
-    } else this.hand = this.tool ? gun(0, false, false, true) : weaponModel(s.gun, s.mods, true)
+    } else {
+      const tint = s.look[3] ? finishes[s.look[3]][1] : undefined
+      this.hand = this.tool
+        ? gun(0, false, false, true, true, false, tint)
+        : weaponModel(s.gun, s.mods, true, tint)
+    }
     this.hands.add(this.hand)
   }
   resume() {
@@ -760,6 +782,11 @@ export class Engine {
           'exit',
           'dock',
           'launch',
+          'deckLift',
+          'diner',
+          'atelier',
+          'host',
+          'errand',
           'display',
           'broker',
           'ramp',
@@ -830,13 +857,13 @@ export class Engine {
     keys.clear()
   }
   private frameSpeaker(name: string) {
-    if (!this.renderer || this.s.mode !== 'land') return
+    if (!this.renderer || (this.s.mode !== 'land' && !this.s.upper)) return
     const q = this.near()
     if (
       !q ||
       q.name !== name ||
       !(
-        ['contact', 'client', 'parley', 'resident'].includes(q.kind) ||
+        ['contact', 'client', 'parley', 'resident', 'host'].includes(q.kind) ||
         q.mesh.userData.captive ||
         story[this.s.step].at?.[3] === 'person'
       )
@@ -1044,6 +1071,60 @@ export class Engine {
       )
     } else finish()
   }
+  private rideLift(i: number) {
+    const lift = elevators[i]
+    const next = structuredClone(this.s)
+    next.upper = !next.upper
+    Object.assign(next, {
+      x: next.upper ? 0 : lift.x - Math.sign(lift.x) * 2.1,
+      z: next.upper ? lift.upperZ - Math.sign(lift.upperZ) * 2.1 : lift.z,
+      yaw: next.upper ? (lift.upperZ > 0 ? 0 : Math.PI) : (Math.sign(lift.x) * Math.PI) / 2,
+      pitch: 0.035,
+      y: 0,
+      waypoint: '',
+    })
+    const label = next.upper ? 'Deck 02 · Promenade' : 'Deck 01 · Basar'
+    const done = () => {
+      this.ui.save()
+      this.notify(label + ' · M für den Stationsplan')
+    }
+    if (!this.renderer) {
+      this.s = next
+      this.rebuild()
+      done()
+    } else void this.changeScene('lift', label, next, undefined, done)
+  }
+  private talkOnDeck(i: number) {
+    const s = this.s
+    const { job, ready, paid, phase, hint } = requestInfo(s, i)
+    const speaker = job.name
+    if (paid) return this.speak({ lines: [{ speaker, text: job.thanks }] })
+    if (ready)
+      return this.speak(
+        { lines: [{ speaker, text: job.thanks }], action: job.reward + ' CR und 75 XP abholen' },
+        () => {
+          if (!advanceRequest(s, i, job.id)) return
+          this.notify(job.title + ' · +' + job.reward + ' CR · +75 XP')
+          this.ui.save()
+        },
+      )
+    this.speak(
+      {
+        lines: [
+          { speaker, text: phase ? hint : job.brief },
+          { speaker, text: job.title + ' · ' + job.reward + ' CR · 75 XP' },
+        ],
+        options: [phase ? 'Auftrag verfolgen' : 'Auftrag annehmen', 'Später'],
+      },
+      (choice) => {
+        if (choice !== 1) return
+        if (!phase) advanceRequest(s, i, job.id)
+        s.waypoint = job.id
+        this.ui.save()
+        this.notify(requestInfo(s, i).hint)
+      },
+    )
+  }
   interact() {
     if (this.transition || this.encounter || this.film) return
     const s = this.s,
@@ -1063,7 +1144,28 @@ export class Engine {
       return this.talkToClient(contracts[q.index])
     }
     if (q.kind === 'assignment') return this.workOnContract(q)
+    if (q.kind === 'deckLift') return this.rideLift(q.index)
+    if (q.kind === 'host') return this.talkOnDeck(q.index)
+    if (q.kind === 'errand' || q.kind === 'diner') {
+      const task = errandAt(s, q.id)
+      if (task) {
+        const { job, index } = task
+        const finish = () => {
+          if (!advanceRequest(s, index, q.id)) return
+          this.ui.save()
+          this.notify('✓ ' + job.title + ' · ' + requestInfo(s, index).hint)
+        }
+        if (job.id === 'remy' && q.id === 'cooler') {
+          this.speak({ lines: [{ speaker: job.name, text: task.hint }] }, finish)
+          this.encounter!.assembly = new Assembly(fitting('Kühlpumpe', 'pump'))
+          return
+        }
+        return finish()
+      }
+      if (q.kind === 'errand') return this.notify(q.name + ' · Kein offener Auftrag')
+    }
     if (q.id === s.waypoint) s.waypoint = ''
+    if (q.kind === 'diner' || q.kind === 'atelier') return this.ui.open(q.kind === 'diner' ? 26 : 27)
     const mission = story[s.step]
     if (q.kind === 'trace') return this.pulse()
     if (q.kind === 'parley' && mission.parley && atMission(s)) {
@@ -1311,6 +1413,7 @@ export class Engine {
     s.p = p
     s.mode = mode
     s.tour = -1
+    s.upper = false
     s.rover = false
     s.y = s.pitch = s.yaw = 0
     s.x = 0
@@ -1358,7 +1461,7 @@ export class Engine {
         this.notify(
           from === 'station'
             ? 'Hangar 01 · E zum Abdocken'
-            : 'Meridian · Schiffshandel in Hangar 02 · M für den Stationsplan',
+            : 'Meridian · Aufzüge im Basar zu Deck 02 · M für den Stationsplan',
         )
       else if (kind === 'undock') this.notify('Von Meridian abgedockt · M für Flugziele')
       else
@@ -1747,13 +1850,15 @@ export class Engine {
     const width = land
       ? landLimit
       : station
-        ? (s.z < hall.north ? galleryWidth(s.z) : hall.width) / 2 - 0.65
+        ? (s.upper ? promenade.width : s.z < hall.north ? galleryWidth(s.z) : hall.width) / 2 - 0.65
         : deck.w - 0.56
     s.x = clamp(s.x, -width, width)
     s.z = land
       ? clamp(s.z, -landLimit, landLimit)
       : station
-        ? clamp(s.z, gallery.north + 0.65, hall.south - 0.65)
+        ? s.upper
+          ? clamp(s.z, -promenade.depth / 2 + 0.65, promenade.depth / 2 - 0.65)
+          : clamp(s.z, gallery.north + 0.65, hall.south - 0.65)
         : clamp(s.z, -deck.d + 2.04, deck.d - 0.99)
     const floor = this.world.floor(s.x, s.z, s.y)
     const room = this.world.inside(s.x, s.z, s.y)
@@ -2010,27 +2115,33 @@ export class Engine {
     const assault = this.world.theatre?.assault
     const contract = trackedContract(s)
     if (contract) title = contract.title
-    const hint = contract
-      ? instruction(s, contract)
-      : assault
-        ? 'Allianz ' +
-          assault.allies.filter((q) => q.mesh.userData.hp > 0).length +
-          ' · Garde ' +
-          assault.foes.filter((q) => q.hp > 0).length +
-          (assault.active ? ' · R Nachladen' : ' · Zur Front vorrücken')
-        : s.tour >= 0
-          ? 'M Bordplan · E am Cockpit für Schiffsdaten · E an der Hecktür zum Ausstieg'
-          : cave
-            ? 'F Licht · Q Erz orten · 2 Multitool · E abbauen'
-            : taskHint(s)
+    const request = trackedRequest(s)
+    if (s.upper) title = request?.job.title ?? 'Promenade'
+    const hint = s.upper
+      ? (request?.hint ?? 'Goldene Rauten markieren Aufträge · M für den Stationsplan')
+      : contract
+        ? instruction(s, contract)
+        : assault
+          ? 'Allianz ' +
+            assault.allies.filter((q) => q.mesh.userData.hp > 0).length +
+            ' · Garde ' +
+            assault.foes.filter((q) => q.hp > 0).length +
+            (assault.active ? ' · R Nachladen' : ' · Zur Front vorrücken')
+          : s.tour >= 0
+            ? 'M Bordplan · E am Cockpit für Schiffsdaten · E an der Hecktür zum Ausstieg'
+            : cave
+              ? 'F Licht · Q Erz orten · 2 Multitool · E abbauen'
+              : taskHint(s)
     set(
       'objective',
       '<small>' +
-        (contract
-          ? 'Spezialauftrag · ' + contract.reward + ' CR'
-          : s.tour >= 0
-            ? 'Meridian · Hangar 02'
-            : chapters[storyNow.chapter] + ' · ' + storyNow.chain) +
+        (s.upper
+          ? 'Meridian · Deck 02'
+          : contract
+            ? 'Spezialauftrag · ' + contract.reward + ' CR'
+            : s.tour >= 0
+              ? 'Meridian · Hangar 02'
+              : chapters[storyNow.chapter] + ' · ' + storyNow.chain) +
         ' · J Journal</small>' +
         title +
         (hint ? '<div class="task-hint">' + hint + '</div>' : ''),
@@ -2053,7 +2164,15 @@ export class Engine {
       'place',
       station
         ? 'Meridian · ' +
-            (s.tour >= 0 ? 'Borddeck' : s.z > 18 ? 'Hangar 01' : s.z < hall.north ? 'Hangar 02' : 'Basar')
+            (s.upper
+              ? 'Deck 02'
+              : s.tour >= 0
+                ? 'Borddeck'
+                : s.z > 18
+                  ? 'Hangar 01'
+                  : s.z < hall.north
+                    ? 'Hangar 02'
+                    : 'Basar')
         : space
           ? q?.kind === 'planet'
             ? q.name + ' · Orbit'
@@ -2131,6 +2250,11 @@ export class Engine {
       exit: 'Aussteigen',
       pilot: 'Triebwerke starten',
       shop: 'Handeln',
+      deckLift: 'Aufzug benutzen',
+      diner: 'Speisekarte',
+      atelier: 'Ausrüstung gestalten',
+      host: 'Sprechen',
+      errand: 'Prüfen',
       site: 'Terminal öffnen',
       ore: 'Abbauen',
       dock: 'Andocken',
@@ -2160,6 +2284,10 @@ export class Engine {
       lift: 'Fahren',
       vendor: 'Handeln',
     }
+    if (q && (q.kind === 'diner' || q.kind === 'errand')) {
+      const job = errandAt(s, q.id)
+      if (job) action[q.kind] = job.hint
+    }
     set(
       'prompt',
       this.build >= 0
@@ -2184,7 +2312,8 @@ export class Engine {
         : station
           ? s.tour >= 0
             ? 'WASD Besichtigen　 E Interaktion　 M Bordplan'
-            : 'WASD Gehen　 Shift Sprint　 E Interaktion　 M Stationsplan　 Hangar 02 · Schiffshandel'
+            : 'WASD Gehen　 Shift Sprint　 E Interaktion　 M Stationsplan　 ' +
+              (s.upper ? 'Lift · Zurück zum Basar' : 'Deck 02 · Essen, Atelier & Aufträge')
           : s.mode === 'cabin'
             ? 'WASD Gehen　 E Benutzen　 M Bordplan　 I Inventar　 Esc Pause'
             : 'E Interaktion　 Q Scan　 I Inventar　 J Journal　 M Karte　 B Bauen　 Esc Pause',
@@ -2253,7 +2382,9 @@ export class Engine {
       const enemy = this.world.enemies.find((a) => a.id === p.id)
       const important =
         (station
-          ? (p.kind === 'launch' && s.z > -40) ||
+          ? (p.kind === 'deckLift' && d < 32) ||
+            (p.kind === 'host' && d < 23) ||
+            (p.kind === 'launch' && s.z > -40) ||
             p.kind === 'return' ||
             (p.kind === 'broker' && s.z < -22) ||
             (p.kind === 'ramp' && d < 11) ||

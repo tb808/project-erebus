@@ -330,6 +330,66 @@
   min-height: 30px;
 }
 .station-plan {grid-template-columns: minmax(280px,1fr) 1fr}
+.station-plan .deck.promenade {
+  background:
+    radial-gradient(circle closest-side, #ab6875 12%, transparent 13%),
+    linear-gradient(0deg, transparent 45%, #4c80774a 45% 55%, transparent 55%),
+    linear-gradient(90deg, #16445466 40%, #0b2a32 40% 60%, #16445466 60%);
+}
+.deck.promenade .atrium {
+  top: 50%;
+  color: #ffd3bc;
+}
+.deck .pin-host button {
+  color: #ffd497;
+}
+.deck .pin-deckLift button {
+  color: #75ffcf;
+  border-color: #68d8b4;
+}
+.deck .pin-atelier button {
+  color: #d7b8ff;
+}
+.station-plan .deck .pin-errand button {
+  font-size: 11px;
+  padding: 4px;
+}
+.station-plan .deck.basar {
+  min-height: 530px;
+}
+.station-plan .deck.basar .pin-deckLift button {
+  font-size: 11px;
+  min-height: 16px;
+  padding: 1px 4px;
+}
+.station-plan .deck.basar .pin-shop button {
+  min-height: 24px;
+  padding: 3px 6px;
+}
+.station-plan .deck.basar .pin-deckLift {
+  left: 50% !important;
+}
+.station-plan .deck .pin-diner button {
+  color: #a6f0bd;
+}
+.station-plan .deck button.primary {
+  color: #152126;
+}
+.station-plan h3 {
+  margin: 12px 0 6px;
+}
+.station-plan .deck.promenade .pin-diner::before,
+.station-plan .deck.promenade .pin-atelier::before {
+  content: '';
+  position: absolute;
+  pointer-events: none;
+  inset: -12px -4px;
+  border-block: 1px solid #8fcad340;
+  background: #509fad12;
+}
+.station-plan .deck i {
+  z-index: 2;
+}
 .floor-plan {
   position:relative;
   width:min(90%,310px);

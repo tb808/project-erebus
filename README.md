@@ -28,6 +28,12 @@ Spielstände der Versionen 1 bis 3 werden beim Laden einer entsprechenden Etappe
 
 ## Handelsstation Meridian
 
+**Deck 02 · Promenade** erreichst du mit **E** am Lift Süd zwischen Proviant und Erzbörse oder am Lift Nord zwischen Waffenmods und Freihandel. Mit **M** markierst du Ziele auf dem aktuellen Deck. Die Aufzüge bringen dich auch wieder zum Basar.
+
+- **Aufträge** – Sprich mit Ika, Noor, Sora und Remy unter den goldenen Rauten. Wähle mit **1** und bestätige mit der **Leertaste**. Mit **J** verfolgst du einen Auftrag. Hol die Belohnung bei der Person ab, die dir den Auftrag gegeben hat.
+- **Essen** – Bei Orbit Döner, Komet Ramen und in der Gartenküche öffnet **E** die Speisekarte. Jede Mahlzeit heilt sofort bis höchstens 100 Gesundheit. Wenn du dort einen Auftrag erledigst, öffnet ein zweiter Druck auf **E** die Speisekarte.
+- **Nova Atelier** – Probiere ganze Sets an oder kombiniere Helm, Anzug, Rucksack und Lackierung. Ziehe das Modell zum Drehen. Du bezahlst jedes Teil nur einmal. Der Schutzwert bleibt gleich.
+
 **Hangar 02** liegt am Nordende des Basars. Folge den goldenen Pfeilen oder markiere mit **M** den Schiffsverkauf oder einen der acht Stellplätze. An der Verkaufstheke und den Terminals öffnet **E** den Schiffsladen. Ziehe das 3D-Modell mit der Maus zum Drehen und zoome mit dem Mausrad.
 
 Wähle **Innen besichtigen** oder drücke **E** an der Heckrampe. Auch Schiffe ausserhalb deiner Flotte kannst du kostenlos betreten. Erkunde mit **WASD** die Schlafkoje der Kestrel, die Navigationsstation der Vega, den Laderaum der Atlas oder die Waffenwerkstatt der Vanguard. Der Durchgang nach Norden führt zu den Plätzen 05 bis 08. **E** am Cockpit öffnet die Schiffsdaten. An der Hecktür kehrst du mit **E** zum Stellplatz zurück.

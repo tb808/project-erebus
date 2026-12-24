@@ -1,4 +1,5 @@
 import { contracts } from './contracts.ts'
+import { requests, validLook, validPart, partKey } from './promenade.ts'
 import { fresh, type Game } from './state.ts'
 import { access, stepOf, story, type MissionId } from './story.ts'
 import { buildings, weapons, ships } from './data.ts'
@@ -29,6 +30,10 @@ export async function slot(id: number, s?: Game): Promise<Slot | undefined> {
 export function migrate(s: Game) {
   if (s.contracts === undefined) s.contracts = Array(contracts.length).fill(0)
   if (s.tour === undefined) s.tour = -1
+  if (s.upper === undefined) s.upper = false
+  if (s.errands === undefined) s.errands = requests.map(() => 0)
+  if (s.look === undefined) s.look = [0, 0, 0, 0]
+  if (s.collection === undefined) s.collection = []
   if (s.v === 4) return s
   if (![1, 2, 3].includes(s.v)) throw Error()
   const original = s.v
@@ -146,6 +151,14 @@ export function validate(s: Game) {
     !ok(s.ship, ships.length) ||
     !ok(s.tour + 1, ships.length + 1) ||
     (s.tour !== -1 && s.mode !== 'station') ||
+    (s.upper && (s.mode !== 'station' || s.tour !== -1)) ||
+    s.errands.length !== requests.length ||
+    requests.some((job, i) => !ok(s.errands[i], job.steps.length + 3)) ||
+    !validLook(s.look) ||
+    s.collection.some(
+      (key) => !Number.isInteger(key) || key % 100 === 0 || !validPart(Math.floor(key / 100), key % 100),
+    ) ||
+    s.look.some((id, i) => id && !s.collection.includes(partKey(i, id))) ||
     !ok(s.step, story.length) ||
     s.step < access[s.p] ||
     (s.mode !== 'land' && s.step <= stepOf('air')) ||

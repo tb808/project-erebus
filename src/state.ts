@@ -1,4 +1,5 @@
 import { rewards } from './economy.ts'
+import { requests } from './promenade.ts'
 import { buildings, weapons, ships, type Stock } from './data.ts'
 import { story } from './story.ts'
 export type Base = { id: number; x: number; z: number; turn: number; on: boolean }
@@ -48,6 +49,10 @@ export function fresh() {
     armor: true,
     ship: 0,
     tour: -1,
+    upper: false,
+    errands: requests.map(() => 0),
+    look: [0, 0, 0, 0],
+    collection: [] as number[],
     fleet: [0],
     hull: 100,
     up: [] as number[],
