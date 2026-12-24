@@ -141,6 +141,18 @@
 .surface-grid :is(.crash, .camp) { --marker: #ff9f87; }
 .surface-grid :is(.relay, .station, .solar) { --marker: #a3defa; }
 .surface-grid :is(.cargo, .gate, .drill, .site) { --marker: #f4c88f; }
+.surface-grid .special { --marker: #ffd276; }
+.surface-grid .missionSite { --marker: #ff966e; }
+.surface-grid .map-marker.special:not(.surveyed, .selected) {
+  background: #352718;
+  border-color: var(--marker);
+  box-shadow: 0 0 0 2px #171510aa, 0 0 10px #f9af4040;
+}
+.surface-grid .special.surveyed { --marker: #8be5b3; }
+.surface-grid .special .destination-info { font-size: 11px; line-height: 1.35; margin-top: 3px; }
+.surface-grid .special svg { fill: currentColor; }
+.special-jobs > h3 { display: flex; align-items: center; gap: 14px; }
+.special-jobs h3 small { font: 13px var(--mono); color: var(--console-accent); }
 .surface-grid .crystal { --marker: #e4b0ff; }
 .surface-grid .cave { --marker: #82ffec; }
 .surface-entry .destination-info { color: var(--marker); font-size: 12px; font-weight: 400; }
@@ -973,6 +985,10 @@
 .journal-quests .card p {
   font-size: 13px;
 }
+.journal-quests.special-jobs .grid {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr));
+}
+.journal-quests.special-jobs .card { border-top: 2px solid #efbb61; }
 .journal-archive summary {
   cursor: pointer;
   margin-bottom: 7px;

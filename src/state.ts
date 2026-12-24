@@ -60,6 +60,7 @@ export function fresh() {
     step: 0,
     ending: -1,
     jobs: [0, 0, 0, 0, 0, 0],
+    contracts: Array<number>(24).fill(0),
     rep: [0, 0, 0, 0, 0, 0],
     scans: [] as number[],
     visited: [0],

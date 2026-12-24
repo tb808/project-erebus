@@ -68,7 +68,20 @@ Falls der Browser den Mauszeiger freigibt, klicke auf **Weiterspielen**. Im Paus
 
 ## Versorgung und Fortschritt
 
-Neue Spiele beginnen mit **120 Credits**. Ein reguläres Missionsziel bringt 66 Credits, ein selbst ausgeschalteter Gegner 45 Credits. Die Händlerin im Handelszentrum verkauft alle 30 Sekunden eine Platte für 30 Credits, sofern Strom und Vorrat reichen.
+Neue Spiele beginnen mit **120 Credits**. Ein reguläres Missionsziel bringt 100 Credits, ein selbst ausgeschalteter Gegner 45 Credits. Die Händlerin im Handelszentrum verkauft alle 30 Sekunden eine Platte für 30 Credits, sofern Strom und Vorrat reichen.
+
+### Spezialaufträge
+
+Öffne auf einem Planeten mit **M** die Karte. Vier goldene Sterne markieren die Auftraggeber im Nordwesten, Nordosten, Südwesten und Südosten. Wähle einen Stern, sprich vor Ort mit **E** und bestätige die Annahme mit **1** und der **Leertaste**. Mit **J** kannst du mehrere angenommene Aufträge verwalten und die verfolgte Aufgabe wechseln.
+
+| Einsatz | Gegner in Wellen | Prämie |
+| --- | --- | --- |
+| Peilsignal mit **Q** scannen und Fracht bergen | 4 + 5 | 500 CR |
+| Linse und Spule montieren | 5 + 6 | 650 CR |
+| Schloss überbrücken und zwei Gefangene befreien | 4 + 4 + 4 | 800 CR |
+| Notsender aktivieren und gegen eine Belagerungsdrohne verteidigen | 4 + 5 + 6 | 1’000 CR |
+
+Nach jeder Welle zeigt die Markierung den nächsten Handgriff. Hol die einmalige Prämie beim Auftraggeber ab. Die Credits für selbst besiegte Gegner erhältst du zusätzlich.
 
 ### Rohstoffe und Höhlen
 
@@ -126,7 +139,7 @@ Die Ortszeit steht oben rechts. Morgens gehen die Bewohner von zu Hause zur Arbe
 | Ignaris | Vulkanberge und Lavafelder mit Basaltübergängen | Schmiedebund | Glutjäger |
 | Erebus-6 | Terrassen, Kanäle und Hochhausruinen | Resonanz | Speicherwächter |
 
-Die Kampagne umfasst sieben Kapitel mit 120 Zielen, davon 38 vor dem ersten Abflug. Es gibt drei Schlussvarianten, sechs Nebenaufträge, sieben Waffen, acht Schiffe und 15 frei platzierbare Basismodule. Die Einsatzgebäude auf Ignaris und Erebus-6 haben feste Bauplätze.
+Die Kampagne umfasst sieben Kapitel mit 120 Zielen, davon 38 vor dem ersten Abflug. Es gibt drei Schlussvarianten, sechs Nebenaufträge, 24 Spezialaufträge, sieben Waffen, acht Schiffe und 15 frei platzierbare Basismodule. Die Einsatzgebäude auf Ignaris und Erebus-6 haben feste Bauplätze.
 
 Der Flug zwischen den Planeten und Meridian ist durchgehend. Beim Start zeigt die Kamera von aussen, wie dein Schiff vom Landeplatz abhebt und das Fahrwerk einfährt. Bei der Landung siehst du den Anflug und das Aufsetzen. Diese Manöver und das An- und Abdocken auf Meridian laufen automatisch ab. Zwischen Orbit und Oberfläche wechselt die Szene.
 

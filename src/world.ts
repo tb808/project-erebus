@@ -1,3 +1,5 @@
+import { placeClients } from './contract-sites.ts'
+import { contracts, paid } from './contracts.ts'
 import * as T from 'three'
 import { completed, type MissionId } from './story.ts'
 import {
@@ -487,6 +489,7 @@ export class World {
       )
     if (p === 5) this.enemy('warden', 'boss', 0, -65, 560, 'Archivwächter')
     yield* this.wilderness(samples, wreck)
+    placeClients(this)
     this.wildlife(creature(p))
     const particles = new Float32Array(1100 * 3)
     for (let i = 0; i < particles.length; i++) particles[i] = rand() * 36 - 18
@@ -1102,6 +1105,15 @@ export class World {
       }
     }
     for (const q of this.points) {
+      if (q.kind === 'client' || q.mesh.userData.captive) {
+        if (q.kind === 'client')
+          q.mesh.getObjectByName('offer')!.visible =
+            !paid(s, contracts[q.index]) && q.pos.distanceToSquared(cam) > 16
+        if (q.mesh.visible && q.pos.distanceToSquared(cam) < 50 ** 2) {
+          q.mesh.rotation.y = Math.atan2(cam.x - q.pos.x, cam.z - q.pos.z)
+          pose(q.mesh, t + q.index, 0)
+        }
+      }
       if (q.kind === 'contact') {
         const { until, after } = q.mesh.userData
         q.mesh.visible = (!until || !completed(s, until)) && (!after || completed(s, after))

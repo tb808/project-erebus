@@ -1,3 +1,16 @@
+import {
+  contracts,
+  trackedContract,
+  stageOf,
+  phase,
+  remaining,
+  paid,
+  returning,
+  actionId,
+  instruction,
+  type Contract,
+} from './contracts.ts'
+import { deployStage } from './contract-sites.ts'
 import { rewards } from './economy.ts'
 import { gates } from './citadel.ts'
 import * as T from 'three'
@@ -754,6 +767,8 @@ export class Engine {
           'catalog',
           'planet',
           'survey',
+          'client',
+          'assignment',
           'resident',
           'contact',
           'vendor',
@@ -820,7 +835,11 @@ export class Engine {
     if (
       !q ||
       q.name !== name ||
-      !(['contact', 'parley', 'resident'].includes(q.kind) || story[this.s.step].at?.[3] === 'person')
+      !(
+        ['contact', 'client', 'parley', 'resident'].includes(q.kind) ||
+        q.mesh.userData.captive ||
+        story[this.s.step].at?.[3] === 'person'
+      )
     )
       return
     const focus = q.pos.clone().add(new V(0, 1.46, 0))
@@ -907,7 +926,7 @@ export class Engine {
     const done = story[this.s.step]
     const cr = advance(this.s)
     this.world.theatre?.sync()
-    this.s.waypoint = ''
+    if (!trackedContract(this.s)) this.s.waypoint = ''
     this.sound.play(420, 1260, 0.6)
     const opened = access.indexOf(this.s.step)
     const reward =
@@ -938,6 +957,93 @@ export class Engine {
     const [speaker, text] = endings[j]
     this.speak({ lines: text.split(/(?<=\.) /).map((line) => ({ speaker, text: line })) })
   }
+  private talkToClient(c: Contract) {
+    const s = this.s
+    const speaker = c.client
+    if (paid(s, c)) return this.speak({ lines: [{ speaker, text: c.thanks }] })
+    if (returning(s, c)) {
+      this.speak({ lines: [{ speaker, text: c.thanks }], action: c.reward + ' CR abholen' }, () => {
+        if (!returning(s, c)) return
+        s.contracts[c.index]++
+        s.credits += c.reward
+        if (s.waypoint === c.id) s.waypoint = ''
+        this.notify(c.title + ' · +' + c.reward + ' CR')
+        this.ui.save()
+      })
+      return
+    }
+    const active = !!phase(s, c)
+    const details =
+      c.title +
+      ' · ' +
+      c.area.type +
+      ' ' +
+      c.area.sector +
+      ' · ' +
+      c.enemies +
+      ' Gegner · ' +
+      c.reward +
+      ' CR'
+    this.speak(
+      {
+        lines: [
+          { speaker, text: active ? instruction(s, c) : c.brief },
+          { speaker, text: details },
+        ],
+        options: [active ? 'Einsatz verfolgen' : 'Auftrag annehmen', 'Später'],
+      },
+      (choice) => {
+        if (choice !== 1) return
+        if (!phase(s, c)) {
+          s.contracts[c.index] = 1
+          deployStage(this.world, c)
+        }
+        s.waypoint = c.id
+        this.ui.save()
+        this.notify(c.title + ' · ' + instruction(s, c))
+      },
+    )
+  }
+  private workOnContract(q: Point, scan = false) {
+    const s = this.s,
+      c = contracts[q.index],
+      stage = stageOf(s, c)
+    if (!stage || q.id !== actionId(s, c)) return
+    s.waypoint = c.id
+    if (remaining(s, c).length) return this.notify('Zuerst die Wache ausschalten · ' + instruction(s, c))
+    if (stage.action === 'scan' && !scan) return this.notify('Q · Peilsignal scannen')
+    const finish = () => {
+      if (q.id !== actionId(s, c) || remaining(s, c).length) return
+      q.mesh.visible = false
+      s.contracts[c.index]++
+      deployStage(this.world, c)
+      this.ui.save()
+      this.notify(c.title + ' · ' + instruction(s, c))
+    }
+    if (stage.fit) {
+      const work = new Encounter({ lines: [{ speaker: c.client, text: stage.label }] }, finish)
+      work.assembly = new Assembly(fitting(stage.label, stage.fit))
+      this.fire = this.aim = false
+      keys.clear()
+      this.encounter = work
+    } else if (stage.action === 'free') {
+      this.speak(
+        {
+          lines: [
+            {
+              speaker: q.name,
+              text:
+                phase(s, c) === 2
+                  ? 'Ich kenne den Weg. Die andere Zelle ist noch bewacht.'
+                  : 'Ich sehe das Rettungssignal. Wir kommen von hier allein weiter.',
+            },
+          ],
+          action: 'Fluchtweg zeigen',
+        },
+        finish,
+      )
+    } else finish()
+  }
   interact() {
     if (this.transition || this.encounter || this.film) return
     const s = this.s,
@@ -952,6 +1058,11 @@ export class Engine {
     if (s.mode === 'space' && !q) return this.notify('Noch ausser Reichweite · M für die Sternenkarte')
     if (!q) return this.notify('Näher an das Ziel gehen · Q zum Scannen')
     this.sound.play()
+    if (q.kind === 'client') {
+      if (s.waypoint === q.id && paid(s, contracts[q.index])) s.waypoint = ''
+      return this.talkToClient(contracts[q.index])
+    }
+    if (q.kind === 'assignment') return this.workOnContract(q)
     if (q.id === s.waypoint) s.waypoint = ''
     const mission = story[s.step]
     if (q.kind === 'trace') return this.pulse()
@@ -1272,6 +1383,14 @@ export class Engine {
     const s = this.s
     this.scan = 7
     this.sound.play(1320, 220, 0.87)
+    const signal = this.world.points.find(
+      (q) =>
+        q.kind === 'assignment' &&
+        q.mesh.visible &&
+        stageOf(s, contracts[q.index])?.action === 'scan' &&
+        Math.hypot(q.pos.x - s.x, q.pos.z - s.z, q.pos.y - s.y) < 6,
+    )
+    if (signal) return this.workOnContract(signal, true)
     const m = story[s.step]
     if (atMission(s) && m.traces)
       for (const q of this.world.points) {
@@ -1514,7 +1633,8 @@ export class Engine {
       space = q.kind === 'fighter',
       beast = q.kind === 'beast'
     const line = this.world.clear(q.pos.clone().add(new V(0, air ? 0 : 1, 0)), player)
-    if (d < (space ? 87 : boss ? 39 : daylight(s) > 0 ? 23 : 30) && line) q.alert = 5
+    if (d < (space ? 87 : q.mesh.userData.contract ? 36 : boss ? 39 : daylight(s) > 0 ? 23 : 30) && line)
+      q.alert = 5
     q.alert -= dt
     q.cool -= dt
     if (space) {
@@ -1888,21 +2008,29 @@ export class Engine {
     const cave = s.mode === 'land' && insideCave(s.p, s.x, s.z)
     if (s.tour >= 0) title = ships[s.tour][0] + ' · Besichtigung'
     const assault = this.world.theatre?.assault
-    const hint = assault
-      ? 'Allianz ' +
-        assault.allies.filter((q) => q.mesh.userData.hp > 0).length +
-        ' · Garde ' +
-        assault.foes.filter((q) => q.hp > 0).length +
-        (assault.active ? ' · R Nachladen' : ' · Zur Front vorrücken')
-      : s.tour >= 0
-        ? 'M Bordplan · E am Cockpit für Schiffsdaten · E an der Hecktür zum Ausstieg'
-        : cave
-          ? 'F Licht · Q Erz orten · 2 Multitool · E abbauen'
-          : taskHint(s)
+    const contract = trackedContract(s)
+    if (contract) title = contract.title
+    const hint = contract
+      ? instruction(s, contract)
+      : assault
+        ? 'Allianz ' +
+          assault.allies.filter((q) => q.mesh.userData.hp > 0).length +
+          ' · Garde ' +
+          assault.foes.filter((q) => q.hp > 0).length +
+          (assault.active ? ' · R Nachladen' : ' · Zur Front vorrücken')
+        : s.tour >= 0
+          ? 'M Bordplan · E am Cockpit für Schiffsdaten · E an der Hecktür zum Ausstieg'
+          : cave
+            ? 'F Licht · Q Erz orten · 2 Multitool · E abbauen'
+            : taskHint(s)
     set(
       'objective',
       '<small>' +
-        (s.tour >= 0 ? 'Meridian · Hangar 02' : chapters[storyNow.chapter] + ' · ' + storyNow.chain) +
+        (contract
+          ? 'Spezialauftrag · ' + contract.reward + ' CR'
+          : s.tour >= 0
+            ? 'Meridian · Hangar 02'
+            : chapters[storyNow.chapter] + ' · ' + storyNow.chain) +
         ' · J Journal</small>' +
         title +
         (hint ? '<div class="task-hint">' + hint + '</div>' : ''),
@@ -2022,6 +2150,11 @@ export class Engine {
       cargo: 'Öffnen',
       facility: 'Benutzen',
       wreck: 'Bergen',
+      client: q?.kind === 'client' && returning(s, contracts[q.index]) ? 'Prämie abholen' : 'Sprechen',
+      assignment:
+        q?.kind === 'assignment' && stageOf(s, contracts[q.index])?.action === 'scan'
+          ? 'Mit Q scannen'
+          : 'Interagieren',
       survey: q && s.logs.includes(q.id) ? 'O₂ auffüllen' : 'Erkunden',
       resident: 'Sprechen · ' + q?.activity,
       lift: 'Fahren',
@@ -2094,7 +2227,7 @@ export class Engine {
     }
     // From the eastern halls the objective is behind a solid wall. Mark the
     // open checkpoint first so the player can follow the road to the next ring.
-    const checkpoint = assault && gates.find(([, z]) => s.z > z + 4 && assault.center.z < z)
+    const checkpoint = !contract && assault && gates.find(([, z]) => s.z > z + 4 && assault.center.z < z)
     if (checkpoint) mark(new V(checkpoint[0], 3, checkpoint[1]), checkpoint[3], '#ffcb70', true)
     const ordered = points
       .filter(
@@ -2130,6 +2263,8 @@ export class Engine {
         (p.kind === 'vendor' && d < 28) ||
         (['contact', 'service', 'companion'].includes(p.kind) && d < 14) ||
         (p.kind === 'cave' && (cave || d < (this.scan > 0 ? 180 : 40))) ||
+        (p.kind === 'client' && d < 48) ||
+        (p.kind === 'assignment' && d < 23) ||
         (p.kind === 'survey' && !s.logs.includes(p.id) && d < (this.scan > 0 ? 180 : 55)) ||
         (['city', 'village', 'camp'].includes(p.kind) && d > 14 && d < 160)
       if (

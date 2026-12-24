@@ -1,3 +1,4 @@
+import { trackedContract, contractTarget } from './contracts.ts'
 import { buildings, research, worlds, recipes, type Stock } from './data.ts'
 import { missingTrace } from './operations.ts'
 import { count, has, type Game } from './state.ts'
@@ -150,6 +151,8 @@ export function taskHint(s: Game) {
 }
 
 export function taskTarget(s: Game, points: Point[]) {
+  const contract = trackedContract(s)
+  if (contract) return contractTarget(s, contract)
   if (s.waypoint) return s.waypoint
   if (s.tour >= 0) return 'return'
   const cave = s.mode === 'land' ? insideCave(s.p, s.x, s.z) : undefined

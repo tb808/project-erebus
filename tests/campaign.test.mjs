@@ -1,3 +1,15 @@
+import {
+  contracts,
+  localContracts,
+  stageOf,
+  actionId,
+  remaining,
+  phase,
+  paid,
+  returning,
+} from '../src/contracts.ts'
+import { waterLevel } from '../src/terrain.ts'
+import { surfaceMap } from '../src/surface-map.ts'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { PerspectiveCamera, Vector3 } from 'three'
@@ -162,6 +174,145 @@ test('Durchlauf aller Ziele mit echten Kontakten, Montagen, Bedingungen und Spei
   assert.ok(forces(s).includes('Sarun'))
   for (const w of worlds.values()) dispose(w.scene)
 })
+test('24 Spezialaufträge mit vier Kartenregionen, Wellen und einmaligen Prämien', () => {
+  assert.equal(contracts.length, 24)
+  assert.equal(new Set(contracts.map((c) => c.client)).size, 24)
+  assert.equal(new Set(contracts.map((c) => c.title)).size, 24)
+  const legacy = fresh()
+  delete legacy.contracts
+  assert.deepEqual(validate(legacy).contracts, Array(24).fill(0))
+  const invalid = fresh()
+  invalid.contracts[1] = 99
+  assert.throws(() => validate(invalid))
+  for (let p = 0; p < 6; p++) {
+    const s = Object.assign(fresh(), { p, step: finalStep, ending: 1 })
+    const w = new World(s, settings)
+    const e = engine(s, w)
+    const visit = (q) => {
+      const { x, y, z } = q.pos
+      assert.ok(y > waterLevel[p] && !w.solid(x, z, y), q.id + ' blocked')
+      Object.assign(s, { x, y, z })
+      e.cam.position.set(x, y + 1.7, z)
+      w.update(e.cam.position, 0)
+      assert.equal(e.near()?.id, q.id, q.id)
+    }
+    const people = w.points.filter((q) => q.kind === 'client')
+    assert.equal(people.length, 4)
+    assert.equal(new Set(people.map((q) => [Math.sign(q.pos.x), Math.sign(q.pos.z)].join())).size, 4)
+    assert.ok(people.every((q) => Math.min(Math.abs(q.pos.x), Math.abs(q.pos.z)) > 400))
+    const map = surfaceMap({
+      e,
+      btn: (label, cb, disabled, css) => '<button class="' + css + '">' + label + '</button>',
+    })
+    assert.equal(map.match(/map-marker special/g)?.length, 4)
+    for (const c of localContracts(p)) {
+      assert.ok(c.reward >= 500 && c.reward <= 1000)
+      assert.ok(c.enemies >= 9)
+      const client = people.find((q) => q.id === c.id)
+      visit(client)
+      const cash = s.credits
+      e.interact()
+      respond(e, 2)
+      assert.equal(phase(s, c), 0)
+      e.interact()
+      respond(e, 1)
+      assert.equal(phase(s, c), 1)
+      assert.equal(s.waypoint, c.id)
+      const killed = []
+      for (const wave of c.stages) {
+        assert.equal(stageOf(s, c), wave)
+        const spot = w.points.find((q) => q.id === actionId(s, c))
+        visit(spot)
+        e.interact()
+        assert.equal(stageOf(s, c), wave)
+        assert.equal(remaining(s, c).length, wave.guards.length)
+        for (const id of wave.guards) {
+          assert.equal(taskTarget(s, w.points), id)
+          const enemy = w.enemies.find((q) => q.id === id)
+          const { x, z } = enemy.pos
+          assert.ok(!w.solid(x, z, w.ground(x, z)) && w.ground(x, z) > waterLevel[p], id)
+          assert.ok(enemy.hp > 0)
+          s.dead.push(id)
+          killed.push(id)
+          enemy.hp = 0
+          enemy.mesh.visible = false
+        }
+        assert.equal(taskTarget(s, w.points), spot.id)
+        if (wave.action === 'scan') e.pulse()
+        else {
+          e.interact()
+          if (wave.fit) {
+            assert.ok(e.encounter?.assembly)
+            e.closeEncounter()
+            assert.equal(stageOf(s, c), wave)
+            e.interact()
+          }
+          respond(e, 0)
+        }
+        assert.ok(!spot.mesh.visible)
+        assert.equal(s.credits, cash)
+        assert.equal(s.step, finalStep)
+      }
+      assert.equal(killed.length, c.enemies)
+      assert.ok(returning(s, c))
+      assert.equal(taskTarget(s, w.points), c.id)
+      visit(client)
+      e.interact()
+      e.closeEncounter()
+      assert.equal(s.credits, cash)
+      e.interact()
+      respond(e, 0)
+      assert.ok(paid(s, c))
+      e.interact()
+      respond(e, 0)
+      assert.equal(s.credits, cash + c.reward)
+      assert.ok(paid(validate(structuredClone(s)), c))
+    }
+    dispose(w.scene)
+  }
+})
+
+test('Einsatz nach Laden fortsetzen, Hauptziel und andere Aufträge unabhängig verfolgen', () => {
+  const s = Object.assign(fresh(), { step: stepOf('shelter') })
+  const [c, d] = localContracts(0)
+  s.contracts[c.index] = 2
+  s.contracts[d.index] = 1
+  s.waypoint = c.id
+  const ids = stageOf(s, c).guards
+  s.dead.push(...c.stages[0].guards, ids[0])
+  const restored = validate(JSON.parse(JSON.stringify(s)))
+  const w = new World(restored, { ...settings, density: 0 })
+  assert.equal(taskTarget(restored, w.points), ids[1])
+  assert.ok(!w.enemies.some((q) => s.dead.includes(q.id)))
+  assert.ok(w.points.some((q) => q.id === actionId(s, c)))
+  restored.waypoint = d.id
+  assert.equal(taskTarget(restored, w.points), d.stages[0].guards[0])
+  restored.waypoint = ''
+  assert.ok(!taskTarget(restored, w.points).startsWith('contract'))
+  assert.deepEqual(restored.contracts, s.contracts)
+  // Engage a restored guard with the same hit detection and AI as in live play.
+  const e = engine(restored, w)
+  const guard = w.enemies.find((q) => q.id === ids[1])
+  guard.pos.set(c.area.x, w.ground(c.area.x, c.area.z + 9) + (guard.kind === 'drone' ? 2 : 0), c.area.z + 9)
+  e.cam.position.set(guard.pos.x, w.ground(guard.pos.x, guard.pos.z) + 1.7, guard.pos.z + 3)
+  let fire = 0
+  e.beam = () => fire++
+  guard.cool = 0
+  e.ai(guard, 0.05)
+  assert.equal(fire, 1)
+  e.cam.lookAt(guard.pos.clone().add(new Vector3(0, guard.kind === 'pirate' ? 1.15 : 0, 0)))
+  e.build = -1
+  e.aim = true
+  guard.hp = 1
+  const before = restored.credits
+  e.shoot()
+  assert.equal(restored.credits, before + 45)
+  assert.ok(restored.dead.includes(guard.id))
+  assert.equal(phase(restored, c), 2)
+  assert.equal(restored.step, stepOf('shelter'))
+  dispose(w.scene)
+})
+
 test('Drei Tore, vier Schlachten und begehbare Hallen auf Erebus', () => {
   const s = Object.assign(fresh(), { p: 5, step: stepOf('gate') })
   const w = new World(s, { ...settings, density: 0 })

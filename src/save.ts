@@ -1,3 +1,4 @@
+import { contracts } from './contracts.ts'
 import { fresh, type Game } from './state.ts'
 import { access, stepOf, story, type MissionId } from './story.ts'
 import { buildings, weapons, ships } from './data.ts'
@@ -26,6 +27,7 @@ export async function slot(id: number, s?: Game): Promise<Slot | undefined> {
 }
 // Version 1 stored eleven numeric stages. Keep completed chapters, gear and discoveries.
 export function migrate(s: Game) {
+  if (s.contracts === undefined) s.contracts = Array(contracts.length).fill(0)
   if (s.tour === undefined) s.tour = -1
   if (s.v === 4) return s
   if (![1, 2, 3].includes(s.v)) throw Error()
@@ -160,6 +162,8 @@ export function validate(s: Game) {
     s.mags.length !== 7 ||
     s.rep.length !== 6 ||
     s.jobs.length !== 6 ||
+    s.contracts.length !== contracts.length ||
+    contracts.some((c, i) => !ok(s.contracts[i], c.stages.length + 3)) ||
     s.skill.length !== 4 ||
     [s.inv, s.cargo, s.warehouse, s.taken].some((b) =>
       Object.entries(b).some(([k, v]) => !/^([\p{L}\d]+)$/u.test(k) || !Number.isFinite(v) || v < 0),

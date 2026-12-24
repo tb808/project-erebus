@@ -286,11 +286,11 @@ test('Strompriorität, Nacht, Batterie und Produktion', () => {
   }
   assert.equal(s.warehouse.Silizium, undefined)
 })
-test('Dreifaches Startkapital, Missionsgeld, Verkäufe und Expeditionserträge', () => {
+test('Startkapital, reguläre Missionsprämien, Verkäufe und Expeditionserträge', () => {
   const s = fresh()
   assert.equal(s.credits, 120)
-  assert.equal(advance(s), 66)
-  assert.equal(s.credits, 186)
+  assert.equal(advance(s), 100)
+  assert.equal(s.credits, 220)
   assert.deepEqual(
     jobs.map((job) => job[3]),
     [450, 720, 570, 960, 1320, 1500],
@@ -303,7 +303,7 @@ test('Dreifaches Startkapital, Missionsgeld, Verkäufe und Expeditionserträge',
   s.warehouse.Platten = 1
   s.clock = 30
   tickBase(s, 1)
-  assert.equal(s.credits, 216)
+  assert.equal(s.credits, 250)
   for (const remote of [false, true]) {
     const site = expeditions.flat().find((q) => q?.type === 'Funkrelais' && q.remote === remote)
     const amount = remote ? 75 : 36,
@@ -312,10 +312,8 @@ test('Dreifaches Startkapital, Missionsgeld, Verkäufe und Expeditionserträge',
     survey(s, site)
     assert.equal(s.credits, before + amount)
   }
-  assert.equal(
-    story.reduce((sum, m) => sum + m.credits, 0),
-    8748,
-  )
+  assert.ok(story.slice(0, finalStep).every((m) => m.credits === 100))
+  assert.equal(story[finalStep].credits, 0)
 })
 test('Ertrag je Ader und exklusive Höhlenmineralien bleiben erhalten', () => {
   assert.equal(oreYield(false, 0), 1)

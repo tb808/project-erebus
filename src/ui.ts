@@ -1,3 +1,4 @@
+import { localContracts, paid, returning, instruction, phase } from './contracts.ts'
 import { salePrice } from './economy.ts'
 import { relief, forces } from './operations.ts'
 import { worlds, buildings, ships, prices, factions, recipes, research, type Stock } from './data.ts'
@@ -382,6 +383,41 @@ export class Interface {
           )
           .join('')}</details>
       </section>`
+      const offers = localContracts(s.p)
+      if (s.mode === 'land')
+        html += `<section class="journal-quests special-jobs">
+        <h3>Spezialaufträge · ${w.name} <small>${offers.filter((c) => paid(s, c)).length} / 4</small></h3>
+        <div class="grid">${offers
+          .map((c) => {
+            const active = phase(s, c) > 0
+            return card(
+              c.title,
+              '<small>' +
+                c.client +
+                ' · ' +
+                c.base.sector +
+                ' · ' +
+                c.reward +
+                ' CR</small>' +
+                '<p>' +
+                c.brief +
+                '</p><small>' +
+                c.area.type +
+                ' ' +
+                c.area.sector +
+                ' · ' +
+                c.enemies +
+                ' Gegner</small>' +
+                (active ? '<p>' + instruction(s, c) + '</p>' : ''),
+              paid(s, c)
+                ? '<b>✓ Abgerechnet</b>'
+                : b(active && !returning(s, c) ? 'Einsatz verfolgen' : 'Person markieren', () => {
+                    s.waypoint = c.id
+                    this.close()
+                  }),
+            )
+          })
+          .join('')}</div></section>`
       html +=
         '<section class="journal-quests"><h3>Nebenmissionen</h3><div class="grid">' +
         jobs
