@@ -1,3 +1,4 @@
+import { stationRadius } from './station-layout.ts'
 import { Vector3 } from 'three'
 import { worlds } from './data.ts'
 import type { Game } from './state.ts'
@@ -33,8 +34,8 @@ export const meridian = {
   id: 'dock',
   name: 'Station Meridian',
   index: -1,
-  radius: 185,
-  range: 410,
+  radius: stationRadius,
+  range: 560,
   center: new Vector3(-1550, 220, -1200),
 }
 export const destinations = [...planets, meridian]
@@ -73,10 +74,19 @@ export const distanceLabel = (d: number) =>
   d >= 1000 ? (d / 1000).toFixed(1).replace('.', ',') + ' km' : Math.round(d) + ' m'
 export const position = (s: Game) => new Vector3(s.x, s.y, s.z)
 export const arrival = (body: Destination) =>
-  body.center.clone().add(new Vector3(0, body.radius * 0.32, body.radius * 2))
+  body.center
+    .clone()
+    .add(body === meridian ? new Vector3(167, 206, 348) : new Vector3(0, body.radius * 0.32, body.radius * 2))
 export function placeShip(s: Game, body: Destination) {
-  const { x, y, z } = arrival(body)
-  Object.assign(s, { x, y, z, yaw: 0, pitch: -0.15 })
+  const p = arrival(body)
+  const { x, y, z } = p.clone().sub(body.center)
+  Object.assign(s, {
+    x: p.x,
+    y: p.y,
+    z: p.z,
+    yaw: Math.atan2(x, z),
+    pitch: -Math.atan2(y, Math.hypot(x, z)) - (body === meridian ? 0.065 : 0),
+  })
 }
 export function currentOrbit(s: Game) {
   if (s.mode === 'station') return -1

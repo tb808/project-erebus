@@ -28,6 +28,12 @@ Spielstände der Versionen 1 bis 3 werden beim Laden einer entsprechenden Etappe
 
 ## Handelsstation Meridian
 
+Die beiden Markthallen zweigen am Nordende des Basars direkt vor Hangar 02 ab. Öffne mit **M** den Stationsplan und markiere einen Stand. Folge dem Wegweiser zum Durchgang und drücke an der Theke **E**.
+
+- **West · Industrie** bietet Eisen, Kupfer, Aluminium, Titan, Wolfram, Legierungen, Brennstoff und Eisgas. In der Giesserei kannst du aus den Materialien im Rucksack kostenlos Werkstattrezepte herstellen.
+- **Ost · Versorgung** bietet Pflanzen, Expeditionsausrüstung und geborgene Bauteile. Am Frachtterminal kannst du zwischen Rucksack und Schiff umladen.
+- **Nachschub** kommt alle zehn Minuten Spielzeit. Pro Lieferung gibt es beispielsweise 16 Eisen, 5 Titan und 3 Wolfram. Die Händler teilen sich die Bestände mit der Erzbörse und dem Freihandel. Das Handelsmenü zeigt die Restmenge und die Zeit bis zur nächsten Lieferung. Speichern und Laden füllt das Lager nicht auf.
+
 **Deck 02 · Promenade** erreichst du mit **E** am Lift Süd zwischen Proviant und Erzbörse oder am Lift Nord zwischen Waffenmods und Freihandel. Mit **M** markierst du Ziele auf dem aktuellen Deck. Die Aufzüge bringen dich auch wieder zum Basar.
 
 - **Aufträge** – Sprich mit Ika, Noor, Sora und Remy unter den goldenen Rauten. Wähle mit **1** und bestätige mit der **Leertaste**. Mit **J** verfolgst du einen Auftrag. Hol die Belohnung bei der Person ab, die dir den Auftrag gegeben hat.
@@ -56,7 +62,7 @@ Wähle mit **M** einen Raum auf dem Bordplan und benutze das Gerät mit **E**. D
 
 **Kaufen** nimmt ein Modell in deine Flotte auf. Mit **Als aktives Schiff wählen** wechselst du dein Schiff in Hangar 01, sofern die Fracht hineinpasst. Nur dort kannst du abdocken.
 
-Drücke im freien Flug **G** oder wähle **Meridian** auf der Sternenkarte. Mit **WASD** übernimmst du jederzeit die Steuerung. Sobald **Andocken** erscheint, bringt dich **E** in Hangar 01. Vor dir liegt der Basar. Wähle mit **M** einen der acht Stände auf dem Stationsplan und gehe zur Markierung. Mit **E** sprichst du die Händler an. In der Werft kannst du Schiffe wechseln und reparieren, im Freihandel Waren aus allen sechs Welten kaufen oder verkaufen. Zum Abflug gehst du zurück zum Heck deines Schiffes und drückst **E**.
+Drücke im freien Flug **G** oder wähle **Meridian** auf der Sternenkarte. Mit **WASD** übernimmst du jederzeit die Steuerung. Sobald **Andocken** erscheint, bringt dich **E** in Hangar 01. Vor dir liegt der Basar. Wähle mit **M** einen der 14 Stände auf dem Stationsplan und gehe zur Markierung. Mit **E** sprichst du die Händler an. In der Werft kannst du Schiffe wechseln und reparieren, im Freihandel Waren aus allen sechs Welten kaufen oder verkaufen. Zum Abflug gehst du zurück zum Heck deines Schiffes und drückst **E**.
 
 ## Steuerung
 
@@ -150,7 +156,9 @@ Die Ortszeit steht oben rechts. Morgens gehen die Bewohner von zu Hause zur Arbe
 | Ignaris | Vulkanberge und Lavafelder mit Basaltübergängen | Schmiedebund | Glutjäger |
 | Erebus-6 | Terrassen, Kanäle und Hochhausruinen | Resonanz | Speicherwächter |
 
-Die Kampagne umfasst sieben Kapitel mit 120 Zielen, davon 38 vor dem ersten Abflug. Es gibt drei Schlussvarianten, sechs Nebenaufträge, 24 Spezialaufträge, sieben Waffen, neun Schiffe und 15 frei platzierbare Basismodule. Die Einsatzgebäude auf Ignaris und Erebus-6 haben feste Bauplätze.
+Das Journal (J) fasst die Handlung zusammen und enthält die bisherigen Dialoge und Entscheidungen. In den 30 Zwischensequenzen pausiert P, Enter springt zum nächsten Bild, der linke Pfeil geht zurück und die Leertaste überspringt die Szene. Am Funkgerät regeln A/D die Frequenz und W/S die Phase. Am Verteiler schalten die Tasten 1 bis 5 jeweils einen Kreis und seine Nachbarn. Die Leertaste bestätigt die Lösung.
+
+Die Kampagne umfasst sieben Kapitel mit 480 Zielen, davon 140 vor dem ersten Abflug. Es gibt drei Schlussvarianten, sechs Nebenaufträge, 24 Spezialaufträge, sieben Waffen, neun Schiffe und 15 frei platzierbare Basismodule. Die Einsatzgebäude auf Ignaris und Erebus-6 haben feste Bauplätze.
 
 Der Flug zwischen den Planeten und Meridian ist durchgehend. Beim Start zeigt die Kamera von aussen, wie dein Schiff vom Landeplatz abhebt und das Fahrwerk einfährt. Bei der Landung siehst du den Anflug und das Aufsetzen. Diese Manöver und das An- und Abdocken auf Meridian laufen automatisch ab. Zwischen Orbit und Oberfläche wechselt die Szene.
 

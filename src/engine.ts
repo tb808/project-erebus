@@ -42,6 +42,7 @@ import { worlds, ships, weapons, buildings } from './data.ts'
 import { access, blockaded, chapters, completed, contactLine, endings, lockReason, story } from './story.ts'
 import { Cinema, pendingFilm } from './cinema.ts'
 import { escortReady, relief, missingTrace } from './operations.ts'
+import { expression } from './cast.ts'
 import { scriptFor, type Script } from './dialogue.ts'
 import { assemblies, Assembly, fitting } from './assembly.ts'
 import { Encounter } from './encounter.ts'
@@ -65,7 +66,7 @@ import { clamp, waterLevel } from './terrain.ts'
 import { landLimit, expeditions, survey } from './expeditions.ts'
 import { Sound } from './audio.ts'
 import { Interface, el } from './ui.ts'
-import { hall } from './meridian.ts'
+import { hall, deckWidth, marketRoute } from './station-layout.ts'
 import {
   advanceRequest,
   elevators,
@@ -75,7 +76,7 @@ import {
   errandAt,
   trackedRequest,
 } from './promenade.ts'
-import { berths, gallery, galleryWidth } from './showroom.ts'
+import { berths, gallery } from './showroom.ts'
 import { decks, boardingZ, leviathan, stairs, deckLevelAt } from './decks.ts'
 import { landing, onApron, reservedForLanding } from './landing.ts'
 import { FlightView } from './flight.ts'
@@ -118,6 +119,7 @@ export class Engine {
   film?: Cinema
   encounter?: Encounter
   private encounterView = ''
+  private portrait?: { camera: T.PerspectiveCamera; actor: T.Object3D; time: number; name: string }
   blast = new T.PointLight(0xffc476, 0, 3)
   world!: World
   playing = false
@@ -539,7 +541,7 @@ export class Engine {
   }
   pause() {
     el('cinema').hidden = true
-    this.encounter = undefined
+    this.closeEncounter()
     el('encounter').hidden = true
     this.paused = true
     keys.clear()
@@ -630,10 +632,8 @@ export class Engine {
         return
       }
       if (this.film) {
-        if (k === 'Space') {
-          ev.preventDefault()
-          this.film.skip = true
-        }
+        ev.preventDefault()
+        this.film.key(k)
         if (k === 'Escape') this.ui.open(0)
         return
       }
@@ -784,6 +784,8 @@ export class Engine {
           'dock',
           'launch',
           'deckLift',
+          'foundry',
+          'freightDesk',
           'diner',
           'bunk',
           'atelier',
@@ -860,10 +862,13 @@ export class Engine {
     return true
   }
   closeEncounter() {
+    if (this.portrait) expression(this.portrait.actor, 0, false)
+    this.portrait = undefined
     this.encounter = undefined
     keys.clear()
   }
   private frameSpeaker(name: string) {
+    this.portrait = undefined
     if (!this.renderer || (this.s.mode !== 'land' && !this.s.upper)) return
     const q = this.near()
     if (
@@ -872,7 +877,7 @@ export class Engine {
       !(
         ['contact', 'client', 'parley', 'resident', 'host'].includes(q.kind) ||
         q.mesh.userData.captive ||
-        story[this.s.step].at?.[3] === 'person'
+        q.mesh.userData.storyPerson
       )
     )
       return
@@ -890,11 +895,12 @@ export class Engine {
       camera.updateProjectionMatrix()
       this.renderer.clear()
       this.renderer.render(this.world.scene, camera)
+      this.portrait = { camera, actor: q.mesh, time: 0, name: q.name }
       break
     }
   }
   speak(script: Script, finish?: (choice: number) => void) {
-    this.frameSpeaker(script.lines[0].speaker)
+    this.frameSpeaker(script.title ? (this.near()?.name ?? '') : script.lines[0].speaker)
     keys.clear()
     this.fire = this.aim = false
     this.encounter = new Encounter(script, (choice) => {
@@ -906,6 +912,8 @@ export class Engine {
     const mission = story[this.s.step]
     this.speak(script, (choice) => {
       if (mission.answer && choice !== mission.answer) {
+        if (mission.field)
+          return this.notify('Das passt nicht zu den Hinweisen. Mit J kannst du die Gespräche nachlesen.')
         this.notify(mission.hint ?? 'Zugriff verweigert · Prüfe die Hinweise im Journal')
         return
       }
@@ -935,7 +943,11 @@ export class Engine {
   private completeInteraction(choice: number) {
     const s = this.s,
       m = story[s.step]
-    if (!atMission(s) || !m.target || this.near()?.id !== m.target) return
+    if (!atMission(s) || !m.target) return
+    if (m.field?.action === 'X') {
+      const point = this.world.points.find((q) => q.id === m.target)
+      if (!point || point.pos.distanceTo(position(s)) > 6) return
+    } else if (this.near()?.id !== m.target) return
     if (m.escort && !escortReady(s)) return
     if (missingTrace(s)) return
     if (m.id === 'archive') {
@@ -951,6 +963,7 @@ export class Engine {
     }
     if (m.cost && !pay(s.inv, m.cost)) return
     if (m.options) s.decisions[m.id] = choice
+    if (m.id === 'upgrade_4') add(s.inv, choice === 1 ? 'Medikit' : 'Sauerstoff', 1)
     if (m.id === 'sarun' && choice === 2) s.credits += rewards.neutrality
     if (m.id === 'upgrade') s.hull = maxHull(s)
     if (m.target === 'site' && !s.logs.includes(s.p + 'site')) s.logs.push(s.p + 'site')
@@ -1186,6 +1199,14 @@ export class Engine {
               speaker: q.name,
               text: 'Du bist von der Waage. Sie zahlen uns seit Monaten nichts. Wieso sollten meine Leute das Lager verlassen?',
             },
+            {
+              speaker: 'Du',
+              text: 'Hier ist der Durchschlag von der Waage. Die Firma, die euch die Mahlzeiten berechnet, kassiert auch euren Sold.',
+            },
+            {
+              speaker: 'Ira',
+              text: 'Meine Nummer. Und da ist die von meinem Bruder. Gib mir das Blatt für die Gilde und ich ziehe meine Leute ab. Wir nehmen die Strasse nach Westen.',
+            },
           ],
           options: mission.options,
         },
@@ -1199,16 +1220,18 @@ export class Engine {
             const guard = this.world.enemies.find((e) => e.id === id)
             if (guard) {
               guard.hp = 0
-              guard.mesh.visible = false
+              guard.mesh.visible = true
             }
             if (!s.dead.includes(id)) s.dead.push(id)
           }
+          this.world.theatre?.withdraw(q, mission.defeat!)
           this.checkObjective()
         },
       )
       return
     }
     if (atMission(s) && q.id === mission.target) {
+      if (mission.field?.action === 'X') return this.pulse()
       if (mission.orbit && this.speed.length() > 10)
         return this.notify('Schub lösen · unter 10 m/s ankoppeln')
       if (missingTrace(s)) return this.notify('Untersuche zuerst die markierten Spuren mit Q')
@@ -1249,6 +1272,7 @@ export class Engine {
         this.checkObjective()
         break
       }
+      case 'operation':
       case 'contact':
         this.speak({
           lines: [
@@ -1276,6 +1300,10 @@ export class Engine {
       case 'exit':
         this.travel('land', s.p)
         break
+      case 'foundry':
+        this.ui.open(21)
+        break
+      case 'freightDesk':
       case 'cargo':
         this.ui.open(19)
         break
@@ -1508,6 +1536,13 @@ export class Engine {
     )
     if (signal) return this.workOnContract(signal, true)
     const m = story[s.step]
+    if (m.field?.action === 'X' && atMission(s)) {
+      const point = this.world.points.find((q) => q.id === m.target)
+      if (point && point.pos.distanceTo(position(s)) <= 6) {
+        this.beginMission(scriptFor(s, point.name))
+        return
+      }
+    }
     if (atMission(s) && m.traces)
       for (const q of this.world.points) {
         if (
@@ -1864,7 +1899,7 @@ export class Engine {
     const width = land
       ? landLimit
       : station
-        ? (s.upper ? promenade.width : s.z < hall.north ? galleryWidth(s.z) : hall.width) / 2 - 0.65
+        ? (s.upper ? promenade.width : deckWidth(s.z)) / 2 - 0.65
         : deck.w - 0.56
     s.x = clamp(s.x, -width, width)
     s.z = land
@@ -2058,6 +2093,7 @@ export class Engine {
       this.cancelBuild()
     }
     if (this.film) {
+      el('encounter').hidden = true
       el('hud').hidden = true
       el('cinema').hidden = false
       if (!this.film.tick(Math.min(0.5, elapsed), this.cam, this.sound, el('cinema'))) {
@@ -2074,6 +2110,22 @@ export class Engine {
     if (this.encounter) {
       this.updateAssembly(dt, keys)
       if (this.encounter) {
+        if (this.portrait && !this.encounter.assembly) {
+          const p = this.portrait
+          p.time += dt
+          const speaker = this.encounter.script.lines[this.encounter.page].speaker
+          const speaking = !speaker.includes('Funk') && p.name.includes(speaker.split(' · ')[0])
+          expression(p.actor, p.time, speaking)
+          p.camera.fov += ((speaking ? 40 : 48) - p.camera.fov) * dt * 4
+          p.camera.aspect = this.cam.aspect
+          p.camera.updateProjectionMatrix()
+          const head = p.actor.getObjectByName('head')
+          if (head) head.rotation.x = Math.sin(p.time * (speaking ? 6 : 2)) * (speaking ? 0.055 : 0.018)
+          const arm = p.actor.getObjectByName('arm')
+          if (arm) arm.rotation.x = speaking ? -0.18 + 0.16 * Math.sin(p.time * 2.4) : 0
+          this.renderer.clear()
+          this.renderer.render(this.world.scene, p.camera)
+        }
         const html = this.encounter.html()
         if (this.encounterView !== html || box.hidden) {
           box.innerHTML = html
@@ -2127,10 +2179,10 @@ export class Engine {
     if (space && this.auto) title = 'Anflug · ' + destinations.find((b) => b.id === s.waypoint)?.name
     else if (space && q?.kind === 'planet' && q.index === storyNow.planet && !storyNow.orbit)
       title = 'E · Auf ' + q.name + ' landen'
-    else if (space && q?.kind === 'dock' && storyNow.id === 'freight') title = 'E · An Meridian andocken'
+    else if (space && q?.kind === 'dock' && storyNow.planet === 6) title = 'E · An Meridian andocken'
     const cave = s.mode === 'land' && insideCave(s.p, s.x, s.z)
     if (s.tour >= 0) title = ships[s.tour][0] + ' · Besichtigung'
-    const assault = this.world.theatre?.assault
+    const assault = storyNow.battle ? this.world.theatre?.assault : undefined
     const contract = trackedContract(s)
     if (contract) title = contract.title
     const request = trackedRequest(s)
@@ -2192,7 +2244,11 @@ export class Engine {
                   ? 'Hangar 01'
                   : s.z < hall.north
                     ? 'Hangar 02'
-                    : 'Basar')
+                    : Math.abs(s.x) > hall.width / 2
+                      ? s.x < 0
+                        ? 'Industrie · West'
+                        : 'Versorgung · Ost'
+                      : 'Basar')
         : space
           ? q?.kind === 'planet'
             ? q.name + ' · Orbit'
@@ -2292,6 +2348,8 @@ export class Engine {
             ? 'Abfangjäger aktiv'
             : 'Landen',
       base: 'Benutzen',
+      foundry: 'Herstellen',
+      freightDesk: 'Schiff beladen',
       cargo: 'Öffnen',
       facility: 'Benutzen',
       wreck: 'Bergen',
@@ -2334,7 +2392,7 @@ export class Engine {
           ? s.tour >= 0
             ? 'WASD Besichtigen　 E Interaktion　 M Bordplan'
             : 'WASD Gehen　 Shift Sprint　 E Interaktion　 M Stationsplan　 ' +
-              (s.upper ? 'Lift · Zurück zum Basar' : 'Deck 02 · Essen, Atelier & Aufträge')
+              (s.upper ? 'Lift · Zurück zum Basar' : 'Nordgang · Markthallen West und Ost')
           : s.mode === 'cabin'
             ? 'WASD Gehen　 E Benutzen　 M Bordplan　 I Inventar　 Esc Pause'
             : 'E Interaktion　 Q Scan　 I Inventar　 J Journal　 M Karte　 B Bauen　 Esc Pause',
@@ -2342,6 +2400,10 @@ export class Engine {
     set('reticle', this.hit > 0 ? '<em>×</em>' : this.aim ? '·' : '+')
     el('damage').style.opacity = String(this.hurt)
     let target = taskTarget(s, points)
+    if (station && !s.upper && s.tour < 0 && s.waypoint) {
+      const goal = points.find((p) => p.id === s.waypoint)
+      if (goal) target = marketRoute(s.x, s.z, goal)
+    }
     if (aboard) {
       target = s.waypoint || target
       const goal = points.find((p) => p.id === target)
@@ -2408,7 +2470,7 @@ export class Engine {
       const d = this.cam.position.distanceTo(p.pos),
         pin = p.id === target
       if (aboard && p === q) continue
-      if (aboard && !pin && (d > 25 || deckLevelAt(s.y)!==p.pos.y || p.kind === 'stairs')) continue
+      if (aboard && !pin && (d > 25 || deckLevelAt(s.y) !== p.pos.y || p.kind === 'stairs')) continue
       if (p.mesh.userData.platoon && (checkpoint || (!pin && d > 3.5))) continue
       if (space && !pin && obscured(this.cam.position, p.pos)) continue
       if (cave && !pin && p.cave !== cave.id && p.id !== cave.id) continue
@@ -2418,12 +2480,13 @@ export class Engine {
         (station
           ? (p.kind === 'deckLift' && d < 32) ||
             (p.kind === 'host' && d < 23) ||
+            (['foundry', 'freightDesk'].includes(p.kind) && d < 18) ||
             (p.kind === 'launch' && s.z > -40) ||
             p.kind === 'return' ||
             (p.kind === 'broker' && s.z < -22) ||
             (p.kind === 'ramp' && d < 11) ||
             (p.kind === 'display' && d < 14) ||
-            (!['catalog', 'exhibit'].includes(p.kind) && d < 6)
+            (!['catalog', 'exhibit', 'junction'].includes(p.kind) && d < 6)
           : ['ship', 'dock', 'planet', 'pilot', 'exit', 'cargo', 'shop'].includes(p.kind)) ||
         (aboard && ['bunk', 'diner', 'facility'].includes(p.kind) && d < 9) ||
         (p.kind === 'vendor' && d < 28) ||

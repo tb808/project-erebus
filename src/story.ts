@@ -2,6 +2,7 @@ import { payout, rewards } from './economy.ts'
 import type { Game } from './state.ts'
 import { aether } from './aether.ts'
 import { coalition } from './coalition.ts'
+import { expand } from './episodes.ts'
 import { front } from './front.ts'
 export { guards, stationId } from './mission.ts'
 export const chapters = [
@@ -14,7 +15,8 @@ export const chapters = [
   'VII · Der letzte Planet',
   'Epilog · Nach dem Krieg',
 ]
-export const story = [...aether, ...coalition, ...front]
+export const originalStory = [...aether, ...coalition, ...front]
+export const story = expand(originalStory)
 export type MissionId = string
 const index = new Map(story.map((m, i) => [m.id, i]))
 export function stepOf(id: string) {
@@ -29,6 +31,21 @@ export const blockaded = (s: Game, p: number) => p === 5 && story[s.step].id ===
 export const lockReason = (p: number) => 'Freischaltung nach «' + story[access[p] - 1].title + '»'
 export function contactLine(s: Game, id: string) {
   const lines: Record<string, string> = {
+    hadiHome:
+      'Min schläft, wenn ich ihr die Haltestellen der Post vorlese. Seit heute reicht die Liste bis zum Meer.',
+    opvoss: 'Eine warme Mahlzeit pro Schicht. Stell dich bei Toma an, er hat die Liste.',
+    opdispatch: 'Ich prüfe noch die Bremsen. Ruf mich, wenn der Tank dicht ist.',
+    opalias: 'An der Waage brauche ich eine Dienstmarke. Die Gilde gibt sie aus.',
+    opguest: 'Ich bleibe am Landeplatz, bis der Rat uns einen sicheren Weg zum Saal garantiert.',
+    opwalk: 'Für die Delegationen halten wir den Eingang jederzeit frei.',
+    opwitness: 'Alle Ankünfte sind mit Ortszeit eingetragen. Die Uhr am Tor geht nach dem Stand der Sonne.',
+    opface: 'Bring mir das Original. Kopien habe ich hier selbst genug.',
+    oprecruit: 'Meine Leute brauchen eine verlässliche Einteilung für die nächste Schicht.',
+    oparm: 'Zähl die Kisten, bevor ihr abfliegt. Auf der anderen Seite gibt es keinen Nachschub.',
+    opvossFinal: completed(s, 'vossFinal')
+      ? 'Ich bleibe hier, bis die Wache mich mitnimmt.'
+      : 'Ich will den Rest der Aufnahme hören.',
+    eddaPost: 'Ich nehme die Nachtschicht. Wenn wir am Ende der Schicht schweigen, ruft Yrsa sofort zurück.',
     mara: completed(s, 'evac')
       ? 'Ana geht ohne Krücken. Sie will wieder fahren.'
       : 'Der Inkubator darf keine Minute ohne Strom bleiben.',
@@ -46,8 +63,9 @@ export function contactLine(s: Game, id: string) {
     toma: completed(s, 'repair')
       ? 'Die Pumpe klingt wie ein alter Bus. Das ist ein Kompliment.'
       : 'Strom, Schub, Kurs. Immer in dieser Reihenfolge.',
-    sarun:
-      s.decisions.sarun === 1
+    sarun: !completed(s, 'sarun')
+      ? 'Ich bleibe bei meiner Schwester an der Schleuse, bis wir über die Zukunft der Grube entscheiden.'
+      : s.decisions.sarun === 1
         ? 'Unsere Schicht baut jetzt für die Flotte.'
         : 'Unsere Gruben bleiben unabhängig.',
     nima: completed(s, 'lyr')

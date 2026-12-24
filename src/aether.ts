@@ -40,7 +40,7 @@ export const aether = [
     {
       target: 'juna',
       speech:
-        'Voss hat die Reserve abgezogen. Jetzt fehlt mir Liv, die Monteurin der Postfähre. Ihr letztes Signal kam vom Wrack.',
+        'Voss hat die Reserve abgezogen. Jetzt fehlt mir Liv, die Pilotin der Postfähre. Ihr letztes Signal kam vom Wrack.',
     },
   ),
   first(
@@ -126,7 +126,7 @@ export const aether = [
       target: 'toma',
       cost: { Elektronik: 1 },
       speech:
-        'Ich halte die Leitung. Du setzt die Platine. Wenn die Fenster leuchten, kriegt der Kleine wieder warme Luft.',
+        'Ich halte die Leitung. Du setzt die Platine. Wenn die Fenster leuchten, kriegt Min wieder warme Luft.',
     },
   ),
   current(

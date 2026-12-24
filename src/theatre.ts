@@ -1,3 +1,5 @@
+import { Arrivals, traveller, onDuty, admiral, nursery } from './cast.ts'
+import { fieldwork } from './fieldwork.ts'
 import { district, streetLights } from './districts.ts'
 import { paving } from './paving.ts'
 import { Assault } from './assault.ts'
@@ -71,10 +73,12 @@ export class Theatre {
   assault?: Assault
   phase = -1
   aid = -1
+  arrivals?: Arrivals
   visuals: ((s: Game) => void)[] = []
   group = new T.Group()
   finish = patina()
   actors: Point[] = []
+  retiring: Point[] = []
   crew: Point[] = []
   guards: Point[] = []
   routines: ((time: number) => void)[] = []
@@ -92,7 +96,7 @@ export class Theatre {
         if (m.parley) {
           const [x, z, name] = m.parley
           const q = w.point('parley', name, x, z, person(1, 2, false, orange), 'parley')
-          this.visuals.push((s) => (q.mesh.visible = objective(s) === m))
+          this.visuals.push((s) => (q.mesh.visible = objective(s) === m || this.retiring.includes(q)))
         }
         m.traces?.forEach(([x, z, label], i) => {
           const b = new Parts()
@@ -101,15 +105,21 @@ export class Theatre {
           const q = w.point('trace' + m.id + i, label, x, z, b.done(), 'trace', i)
           this.visuals.push((s) => (q.mesh.visible = objective(s) === m && !s.evidence.includes(m.id + i)))
         })
-        if (!m.at) continue
+        if (m.id === 'vossFinal' && completed(s, 'archive')) continue
+        if (!m.at || m.id === 'watch' || m.id === 'treaty') continue
         const [x, z, label, kind] = m.at
         const prop =
-          label === 'Admiral Voss'
-            ? person(0, 3, false, 0x4779ab)
-            : kind === 'person'
-              ? person(s.p, 2, false, orange)
-              : apparatus(kind, orange)
+          m.id === 'guest'
+            ? traveller(1, 'walk', 0)
+            : m.id === 'triage'
+              ? traveller(0, 'evac', 0)
+              : label === 'Admiral Voss'
+                ? admiral()
+                : kind === 'person'
+                  ? person(s.p, 2, false, orange)
+                  : apparatus(kind, orange)
         const q = w.point(m.target!, label, x, z, prop, 'operation')
+        prop.userData.storyPerson = kind === 'person'
         if (kind === 'person')
           this.routines.push((t) => {
             if (prop.visible) {
@@ -117,9 +127,23 @@ export class Theatre {
               pose(prop, t, 0)
             }
           })
-        this.visuals.push((s) => (q.mesh.visible = objective(s) === m))
+        this.visuals.push((s) => (q.mesh.visible = kind === 'person' ? onDuty(s, m.id) : objective(s) === m))
+      }
+      if (s.p === 0) {
+        const hadi = w.point('hadiHome', 'Hadi · Schichtleiter', 4, 12, traveller(1, 'refuge', 0), 'contact')
+        hadi.mesh.userData.after = 'archive'
+        const lio = w.point('lio', 'Lio', -118.15, -47, traveller(0, 'evac', 1), 'arrival')
+        this.visuals.push((s) => (lio.mesh.visible = onDuty(s, 'triage')))
       }
       this.build()
+      if (!s.p) {
+        const update = nursery(w)
+        this.routines.push(update)
+        this.visuals.push((s) => update(s.clock))
+      }
+      this.arrivals = new Arrivals(w, hauler)
+      const fields = fieldwork(w)
+      this.visuals.push((s) => fields(s.step))
     }
     this.sync()
   }
@@ -224,18 +248,19 @@ export class Theatre {
       nameplate(hangar, 'AEGIS   /   01', orange, 6, 0.83, 8, 10.45, false)
       this.show(hangar, -10, 4)
       const voss = this.show(
-        person(0, 3, false, 0x4779ab),
+        admiral(),
         -2,
         -69,
         (s) => objective(s).id === 'betrayal' && !s.seen.includes('betrayal'),
       )
+      voss.name = 'escapeVoss'
       this.routines.push(() => {
         if (w.s.seen.includes('betrayal')) voss.visible = false
       })
       this.show(person(0, 1, false, orange), -113, -70, (s) => s.ending >= 0)
       this.show(person(0, 3, false, blue), -107, -70, (s) => s.ending >= 0)
       this.show(hauler(), -121, -43, done('roof'))
-      this.show(person(0, 2, false, orange), -5, 8)
+      this.show(hauler(), 34, 7.6, (s) => !completed(s, 'dispatch'))
       if (!w.s.ship) {
         const caps = new Parts()
         for (const j of [-1, 1]) {
@@ -297,8 +322,6 @@ export class Theatre {
       this.flag(-217, -55, 'assault')
       this.flag(-386, -112, 'camp')
       this.structure('Lazarett', -132, -42, 'fall')
-      this.show(person(0, 1), -128, -36, done('evac'))
-      this.show(person(0, 2), -124, -36, done('evac'))
     } else if (p === 1) {
       this.structure('Kestrel', -16, -74, '', 7, 7, 4, gray)
       const lamp = new Parts()
@@ -308,7 +331,6 @@ export class Theatre {
       this.show(apparatus('flag', orange), 123, -80)
       this.show(apparatus('flag'), 110, -80, (s) => s.decisions.sarun === 1)
       this.show(person(1, 1, false, orange), 120, -82, (s) => s.decisions.pit === 1)
-      for (let j = 0; j < 3; j++) this.show(person(1, j), 119 + j, -82, done('minersHome'))
     } else if (p === 2) {
       const desk = new Parts()
       desk.box(gray, 0, 0.55, 0, 6, 1, 1.7)
@@ -328,17 +350,9 @@ export class Theatre {
         ).rotation.z = j * 0.25
       this.show(apparatus('flag', 0x67ffad), -110, -39)
       this.show(apparatus('flag'), -122, -39, done('lyr'))
-      this.show(
-        person(2, 3, false, orange),
-        -116,
-        -36,
-        (s) => completed(s, 'walk') && !completed(s, 'treaty') && objective(s).id !== 'treaty',
-      )
-      this.show(person(1, 2, false, orange), -113, -36, done('walk'))
       this.service('embassy', 'Depot der Lyr', -120, -37, done('lyr'))
     } else if (p === 3) {
       this.structure('Boreas', -17, -76, '', 8, 8, 5, red)
-      this.show(person(3, 1), -6, -68, done('runner'))
     } else if (p === 4) {
       this.show(apparatus('flag'), 92, 19, done('staking'))
       this.structure('Geothermie', 75, 6, 'reactor')
@@ -451,10 +465,19 @@ export class Theatre {
       s = w.s,
       m = objective(s)
     if (this.phase === s.step && this.aid === s.aid[s.p]) return
+    this.arrivals?.sync(this.crew, this.phase)
     this.phase = s.step
     this.aid = s.aid[s.p]
     for (const update of this.visuals) update(s)
     for (const q of w.points) if (q.kind === 'salvage') q.mesh.visible = m.target === q.id
+    // Keep the same field team and their current positions between tasks.
+    if (this.guards.length && !this.crew.length && !m.defeat && !m.escort && s.ending < 0 && atMission(s)) {
+      if (this.assault) {
+        for (const ally of this.assault.allies) ally.mesh.userData.walk = false
+        this.assault.draw(s.clock)
+      }
+      return
+    }
     if (this.assault) {
       dispose(this.assault.group)
       w.enemies = w.enemies.filter((e) => !e.mesh.userData.platoon)
@@ -477,13 +500,17 @@ export class Theatre {
       const a = s.trail[0] ?? { x, z }
       for (let i = 0; i < n; i++) {
         const van = label === 'Konvoi'
+        const sefa =
+          m.id === 'minersHome' && i === 3 && !s.trail.length
+            ? w.points.find((q) => q.id === 'sefa')?.pos
+            : undefined
         this.crew.push(
           actor(
             'escort' + i,
             label,
-            a.x,
-            a.z,
-            van && !i ? hauler() : person(s.p, i, van || label === 'Talwacht', blue),
+            sefa?.x ?? a.x + (i === 1 ? 1.85 : i === 2 ? -1.85 : 0),
+            sefa?.z ?? a.z - (i === 3 ? 3 : 0),
+            van && !i ? hauler() : traveller(s.p, m.id, i),
           ),
         )
       }
@@ -551,6 +578,32 @@ export class Theatre {
       })
     }
   }
+  // The militia is no longer hostile, but the actors remain on the road until the map unloads.
+  withdraw(leader: Point, ids: string[]) {
+    this.retiring = [leader, ...this.world.enemies.filter((e) => ids.includes(e.id))]
+    leader.kind = 'arrival'
+  }
+  private marchWest(dt: number) {
+    const w = this.world
+    this.retiring.forEach(({ mesh, pos }, i) => {
+      const dx = 322 + Math.floor(i / 2) * 2 - pos.x,
+        dz = -100 + (i % 2 ? 1 : -1) * 1.5 - pos.z
+      const yaw = Math.atan2(dx, dz),
+        step = Math.min(2.9 * dt, Math.hypot(dx, dz))
+      let moving = false
+      if (step > 0.0001)
+        for (const offset of [0, 0.72, -0.72, 1.35, -1.35]) {
+          const x = pos.x + Math.sin(yaw + offset) * step,
+            z = pos.z + Math.cos(yaw + offset) * step
+          if (w.solid(x, z, pos.y)) continue
+          pos.set(x, w.ground(x, z), z)
+          mesh.rotation.y = yaw + offset
+          moving = true
+          break
+        }
+      pose(mesh, w.s.clock, moving ? 0.34 * Math.sin(9 * w.s.clock + i) : 0)
+    })
+  }
   targetFor(enemy: Enemy, player: T.Vector3) {
     if (!this.guards.length || !objective(this.world.s).defeat?.includes(enemy.id)) return
     let best = enemy.pos.distanceToSquared(player),
@@ -573,6 +626,8 @@ export class Theatre {
   tick(dt: number, beam: (a: T.Vector3, b: T.Vector3, c: number) => void) {
     const w = this.world,
       s = w.s
+    this.arrivals?.tick(dt)
+    if (this.retiring.length) this.marchWest(dt)
     for (const fn of this.routines) fn(s.clock)
     if (this.crew.length) {
       const moving = follow(s, dt),
@@ -583,6 +638,20 @@ export class Theatre {
         const side = i ? (i % 2 ? 1.85 : -1.85) : 0
         const x = a.x + Math.cos(yaw) * side,
           z = a.z - Math.sin(yaw) * side
+        if (i === 3) {
+          // Sefa walks over from the mine and takes the rear of the group.
+          const p = mesh.position,
+            dx = a.x - Math.sin(yaw) * 3 - p.x,
+            dz = a.z - Math.cos(yaw) * 3 - p.z
+          const d = Math.hypot(dx, dz),
+            k = Math.min(1, (dt * 6) / Math.max(0.001, d))
+          p.x += dx * k
+          p.z += dz * k
+          p.y = w.ground(p.x, p.z)
+          mesh.rotation.y = d > 0.15 ? Math.atan2(dx, dz) : yaw
+          pose(mesh, s.clock, d > 0.15 ? Math.sin(s.clock * 10) * 0.4 : 0)
+          return
+        }
         if (i && w.solid(x, z, w.ground(x, z))) {
           const behind = i * 1.15
           const bx = a.x - Math.sin(yaw) * behind,
@@ -594,7 +663,14 @@ export class Theatre {
           pose(mesh, s.clock, moving ? Math.sin(s.clock * 10 + i) * 0.45 : 0)
       })
     }
-    if (this.assault) return this.assault.tick(dt, beam)
+    if (this.assault) {
+      if (objective(s).battle) this.assault.tick(dt, beam)
+      return
+    }
+    if (!objective(s).defeat && objective(s).chapter < 6) {
+      for (const q of this.guards) pose(q.mesh, s.clock, 0)
+      return
+    }
     for (const [i, q] of this.guards.entries()) {
       const pos = q.pos,
         u = q.mesh.userData
@@ -602,7 +678,7 @@ export class Theatre {
       u.hit = Math.max(0, u.hit - dt * 2)
       u.hp = Math.min(100, Math.max(-20, u.hp) + dt * (u.hp < 0 ? 3 : 1))
       s.battle[q.id] = { x: pos.x, z: pos.z, hp: u.hp }
-      q.mesh.visible = (pos.x - s.x) ** 2 + (pos.z - s.z) ** 2 > 1.1
+      q.mesh.visible = true
       q.mesh.rotation.x = u.hp <= 0 ? -1.2 : u.hit * 0.25
       if (u.hp <= 0) continue
       let enemy,
@@ -626,10 +702,7 @@ export class Theatre {
           : Math.atan2(s.x + Math.sin(turn) * 3 - pos.x, s.z + Math.cos(turn) * 3 - pos.z)
       const distance = Math.hypot(pos.x - s.x, pos.z - s.z)
       const moving = distance > 6 || (!enemy && distance < 2) || (!!enemy && range > 19 && distance < 6)
-      if (distance > 36 || w.solid(pos.x, pos.z, pos.y)) {
-        pos.set(s.x, s.y, s.z)
-        q.mesh.visible = false
-      } else if (moving)
+      if (moving)
         for (const offset of [0, 1, -1]) {
           const x = pos.x + Math.sin(angle + offset) * dt * 5,
             z = pos.z + Math.cos(angle + offset) * dt * 5

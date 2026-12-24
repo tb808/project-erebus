@@ -1,3 +1,5 @@
+import { hall, wings, upper } from './station-layout.ts'
+import { tradeHalls } from './trade-halls.ts'
 import { decks } from './decks.ts'
 import * as T from 'three'
 import { Parts, blue, dark, gray, white, black, orange, nameplate, shuttle, weaponModel } from './models.ts'
@@ -6,7 +8,8 @@ import { planetMaterial } from './orbit.ts'
 import type { World } from './world.ts'
 import { showroom } from './showroom.ts'
 import { lifts, upperDeck } from './upper-deck.ts'
-import { elevators } from './promenade.ts'
+import { tankBanks, controlTower } from './station-hull.ts'
+import { promenade, elevators } from './promenade.ts'
 
 const gold = 0xffbf62,
   mint = 0x57ffd1,
@@ -15,53 +18,17 @@ const gold = 0xffbf62,
 const half = Math.PI / 2
 const sides = [-1, 1]
 
-export function stationHull() {
-  const m = new Parts()
-  for (const y of [-17, 17]) {
-    m.ring(dark, 0, y, 0, 137, 12, half)
-    m.ring(white, 0, y, 0, 141, 8, half)
-    m.ring(y > 0 ? blue : gold, 0, y, 0, 149, 1.4, half, true)
-    m.ring(gray, 0, y * 2.1, 0, 95, 4, half)
-  }
-  for (let i = 0; i < 32; i++) {
-    const angle = (i * Math.PI) / 16,
-      x = Math.sin(angle),
-      z = Math.cos(angle)
-    m.box(i % 4 ? gray : orange, x * 139, 0, z * 139, 12, 55, 25, 0, angle)
-    for (const y of [-16, 16]) m.box(gold, x * 152, y, z * 152, 9, 2, 1, 0, angle, 0, 0, true)
-    if (i % 4) continue
-    m.box(white, x * 90, 0, z * 90, 16, 15, 111, 0, angle)
-    for (const j of sides) {
-      m.beam(gray, [0, 84 * j, 0], [x * 137, 20 * j, z * 137], 3.4)
-      m.beam(blue, [x * 34, j * 8, z * 34], [x * 128, j * 8, z * 128], 1, true)
-    }
-    m.box(black, x * 152, 0, z * 152, 27, 21, 12, 0, angle)
-    m.box(blue, x * 157, 0, z * 157, 21, 15, 3, 0, angle, 0, 0, true)
-    m.box(dark, x * 159, 0, z * 159, 19, 13, 2, 0, angle)
-  }
-  m.tube(white, 0, 0, 0, 36, 158, 0, 0, 36, 32)
-  for (const j of sides) {
-    m.tube(gray, 0, j * 83, 0, 29, 55)
-    for (let i = 0; i < 4; i++) {
-      m.tube(dark, 0, j * (39 + 12 * i), 0, 46 - i * 3, 8, 0, 0, 46 - i * 3, 32)
-      m.ring(i === 0 ? gold : blue, 0, j * (39 + 12 * i), 0, 46 - i * 3, 1.3, half, true)
-    }
-    m.tube(orange, 0, j * 116, 0, 19, 13)
-    for (const k of sides) {
-      m.tube(white, 12 * k, j * 130, 0, 2, 38)
-      m.ball(rose, 12 * k, j * 149, 0, 2, 2, 2, true)
-    }
-  }
-  m.ball(blue, 0, 115, 0, 16, 16, 16, true)
-  const hub = m.done()
-  nameplate(hub, 'Meridian', gold, 74, 12, 41, 150)
-  return hub
-}
-
+export { stationHull } from './station-hull.ts'
+export { hall }
 export const stores = [
   { id: 'supply', name: 'Proviant', color: gold, items: ['Sauerstoff', 'Medikit', 'Biomasse'] },
   { id: 'arsenal', name: 'Arsenal', color: rose, items: ['Munition', 'Zellen'] },
-  { id: 'minerals', name: 'Erzbörse', color: violet, items: ['Eisen', 'Kupfer'] },
+  {
+    id: 'minerals',
+    name: 'Erzbörse',
+    color: violet,
+    items: ['Eisen', 'Kupfer', 'Titan', 'Aluminium', 'Wolfram'],
+  },
   { id: 'yard', name: 'Werft', color: blue, items: [] },
   { id: 'clinic', name: 'Medizin', color: mint, items: ['Medikit', 'Sauerstoff'] },
   { id: 'workshop', name: 'Waffenmods', color: orange, items: [] },
@@ -148,7 +115,6 @@ function kiosk(index: number) {
   return obj
 }
 
-export const hall = { width: 30, north: -40, south: 40, entry: 19, launch: 23 }
 export function bazaar(world: World) {
   if (world.s.upper) return upperDeck(world)
   lifts(world)
@@ -171,14 +137,28 @@ export function bazaar(world: World) {
     light.position.set(0, 4.6, z)
     scene.add(light)
   }
+  tankBanks(m)
+  controlTower(m)
+  // The underside of Deck 02 is visible through the skylights.
+  m.box(dark, 0, upper.y - 4, upper.z, promenade.width, 8, promenade.depth)
+  for (const side of sides) {
+    m.glow(blue, side * 3, upper.y - 8, upper.z, 0.12, 0.16, promenade.depth)
+    for (let z = -60; z < 46; z += 8) m.box(gray, side * 20, upper.y - 8, z, 40, 0.27, 0.52)
+  }
   // Open promenade under a ribbed observation canopy.
   m.box(black, 0, -0.21, 0, 30, 0.4, 80)
   for (let x = -14; x <= 14; x += 2)
     for (let z = -39; z <= 39; z += 2)
       m.box(Math.abs(x) > 6 ? c : x % 4 ? 0x495465 : 0x414e5f, x, -0.051, z, 1.978, 0.102, 1.978)
   for (const j of sides) {
-    m.box(dark, 14.86 * j, 2.5, 0, 0.28, 5, 80)
-    m.pane(14.82 * j, 7, 0, 80, 4, half)
+    for (const [a, b] of [
+      [hall.north, wings.passage - wings.halfDoor],
+      [wings.passage + wings.halfDoor, hall.south],
+    ]) {
+      m.box(dark, 14.86 * j, 2.5, (a + b) / 2, 0.28, 5, b - a)
+      m.pane(14.82 * j, 7, (a + b) / 2, b - a, 4, half)
+      world.block(14.86 * j, (a + b) / 2, 0.28, b - a, 14)
+    }
     if (j > 0) {
       m.box(dark, 0, 1, 39.92, 30, 2, 0.25)
       m.pane(0, 8, 39.77, 30, 12)
@@ -194,6 +174,7 @@ export function bazaar(world: World) {
   m.pane(0, 13.5, 0, 10, 80, 0, 0, half)
   for (let z = -40; z <= 40; z += 8) {
     for (const j of sides) {
+      if (Math.abs(z - wings.passage) < wings.halfDoor) continue
       m.box(gray, 14 * j, 4, z, 1.24, 8, 0.65)
       m.beam(white, [14 * j, 7.6, z], [4.85 * j, 13.1, z], 0.38)
       m.beam(blue, [14 * j, 7.2, z], [4.85 * j, 12.7, z], 0.055, true)
@@ -293,7 +274,7 @@ export function bazaar(world: World) {
   scene.add(globe)
   m.ring(gold, 0, 3.36, -8, 2.22, 0.034, 1.12, true)
   for (const j of sides)
-    for (const z of [4, -20, -34]) {
+    for (const z of [4, -20]) {
       if (elevators.some((l) => l.z === z && Math.sign(l.x) === j)) continue
       const x = 9.2 * j
       m.box(white, x, 0.29, z, 4, 0.58, 1.53)
@@ -309,6 +290,7 @@ export function bazaar(world: World) {
         )
       }
     }
+  const animateTrade = tradeHalls(world, m, stores.length)
   const tour = showroom(world, m)
   const hallMesh = m.done()
   // Keep the canopy from blocking the station's overhead lighting.
@@ -321,6 +303,7 @@ export function bazaar(world: World) {
     return guest
   })
   return (time: number) => {
+    animateTrade(time)
     tour(time)
     globe.rotation.y = time * 0.17
     for (const [i, guest] of guests.entries()) {

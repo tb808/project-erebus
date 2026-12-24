@@ -1,4 +1,6 @@
 import * as T from 'three'
+import { sections, center as stationCenter } from './station-layout.ts'
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 import { planetMaterial, sunMaterial } from './orbit.ts'
 import { rng } from './terrain.ts'
 
@@ -123,10 +125,18 @@ export class StarChart {
       this.scene.add(line, planet)
     }
     const station = new T.Mesh(
-      new T.TorusGeometry(0.26, 0.07, 8, 32),
+      mergeGeometries(
+        sections().map(({ x, z, w, d, height, base }) =>
+          new T.BoxGeometry(w, height + 8, d).translate(
+            x - stationCenter.x,
+            base + height / 2 - 4 - stationCenter.y,
+            z - stationCenter.z,
+          ),
+        ),
+      ),
       new T.MeshBasicMaterial({ color: 0xffc067 }),
     )
-    station.geometry.rotateX(Math.PI / 2)
+    station.scale.setScalar(0.00165)
     station.position.copy(meridian.center).divideScalar(scale)
     station.userData.worldId = planets.length
     this.planets.push(station)
@@ -293,7 +303,9 @@ export class StarChart {
     if (!this.renderer || !this.stage?.isConnected || now - this.previous < 40) return
     const elapsed = this.previous ? Math.min(0.12, (now - this.previous) / 1000) : 0
     this.previous = now
-    this.planets.forEach((planet, i) => (planet.rotation.y += elapsed * (0.12 + i * 0.012)))
+    this.planets.forEach((planet, i) => {
+      if (i < planets.length) planet.rotation.y += elapsed * (0.12 + i * 0.012)
+    })
     this.renderer.render(this.scene, this.camera)
   }
 

@@ -1,3 +1,4 @@
+import { gallery, galleryWidth } from './station-layout.ts'
 import * as T from 'three'
 import { Parts, blue, dark, gray, white, black, nameplate, shuttle } from './models.ts'
 import { person, pose } from './characters.ts'
@@ -8,9 +9,7 @@ import type { World } from './world.ts'
 const gold = 0xffc46b,
   mint = 0x5fffd0,
   half = Math.PI / 2
-export const gallery = { north: -312, annex: -190, east: 26, split: -98, width: 64, extension: 148, door: 9 }
-export const galleryWidth = (z: number) =>
-  z < gallery.annex ? 408 : z < gallery.split ? gallery.extension : gallery.width
+export { gallery, galleryWidth }
 export const berths = ships.map(([name], id) => {
   const side = id % 2 ? 1 : -1
   const center = id < 4 ? 16 : id < 6 ? 27 : id === leviathan ? 102 : 40

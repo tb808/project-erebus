@@ -17,7 +17,7 @@ export const settings = {
 }
 export function fresh() {
   return {
-    v: 4,
+    v: 5,
     decisions: {} as Record<string, number>,
     seen: [] as string[],
     trail: [] as { x: number; z: number }[],
@@ -39,6 +39,8 @@ export function fresh() {
     shield: 35,
     clock: 0,
     credits: rewards.start,
+    shipment: 0,
+    marketSales: {} as Stock,
     inv: { Eisen: 4, Kupfer: 2, Munition: 72, Medikit: 3, Sauerstoff: 1 } as Stock,
     warehouse: {} as Stock,
     cargo: {} as Stock,

@@ -177,7 +177,7 @@ export class StarMenu {
       view.querySelector('.star-dossier')!.innerHTML = `
         <div class="star-dossier-head" style="--planet-tint:#ffbf62">
         <small>Handelsstation</small><h3>Meridian</h3><p>Hangar 01 · Zivile Zone</p></div>
-        <div class="star-ores"><small>Basar</small><p>Acht Marktstände mit Erzbörse, Arsenal, Medizin und Werft.</p></div>
+        <div class="star-ores"><small>Basar</small><p>14 Stände auf Deck 01. Westlich liegt die Giesserei, östlich das Frachtterminal.</p></div>
         <div class="chart-jump">${fly}<p>${orbit ? (here ? 'Drücke E, um anzudocken.' : 'Mit G fliegst du direkt zur Station. Docke mit E an und erkunde den Basar zu Fuss.') : e.s.mode === 'station' ? 'Du bist auf Meridian. Mit M öffnest du den Stationsplan.' : 'Starte zuerst ins All. Mit G fliegst du dann zur Station.'}</p></div>`
       return
     }

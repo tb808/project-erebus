@@ -2,6 +2,7 @@ import type { Stock } from './data.ts'
 
 export type Site = [number, number, string, ('person' | 'console' | 'crate' | 'flag' | 'pad')?]
 export type Objective = {
+  field?: { voice: string; action: string; x: number; z: number; index: number; branch: string }
   target?: string
   cost?: Stock
   gift?: Stock
@@ -47,7 +48,7 @@ export function chain(chapter: number, planet: number, name: string) {
     credits = 100,
   ): Mission => {
     const m = { id, chapter, planet, chain: name, title, detail, credits, ...goal }
-    if (m.at) m.target = 'op' + id
+    if (m.at) m.target = id === 'watch' ? 'juna' : id === 'treaty' ? 'nima' : 'op' + id
     if (m.battle) m.defeat = Array.from({ length: m.battle[2] }, (_, i) => id + 'unit' + i)
     return m
   }

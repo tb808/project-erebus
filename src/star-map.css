@@ -538,3 +538,72 @@
     min-height: clamp(275px, 47vh, 390px);
   }
 }
+
+.shipment {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 12px 16px;
+  margin: 14px 0 8px;
+  background: #102b38;
+  border-left: 3px solid #68d7d2;
+  color: #abe8e7;
+}
+.shipment span {
+  font:
+    14px 'IBM Plex Mono',
+    monospace;
+  color: #ffcd7e;
+}
+.wing-plan {
+  position: relative;
+  background: linear-gradient(90deg, #1b363e, #0e202d);
+  border: 1px solid #46717d;
+  padding: 10px;
+  margin: 12px 0;
+  border-radius: 6px;
+}
+.wing-plan.west {
+  background: linear-gradient(90deg, #302826, #182732);
+  border-color: #876945;
+}
+.wing-plan h4 {
+  margin: 0 0 8px;
+  font-size: 14px;
+  color: #7dfbd2;
+}
+.wing-plan.west h4 {
+  color: #ffbe6d;
+}
+.wing-stands {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 4px;
+  margin-bottom: 6px;
+}
+.wing-plan button {
+  display: block;
+  width: 100%;
+  padding: 7px 3px;
+  font-size: 13px;
+  min-height: 40px;
+  overflow-wrap: anywhere;
+}
+.wing-plan button small {
+  display: block;
+  font-size: 10px;
+  white-space: normal;
+  line-height: 1.35;
+  letter-spacing: 0;
+  text-transform: none;
+  color: inherit;
+  opacity: 0.85;
+}
+.wing-plan i {
+  position: absolute;
+  pointer-events: none;
+  font: 22px sans-serif;
+  color: #63ffeb;
+  text-shadow: 0 0 5px black;
+}

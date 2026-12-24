@@ -10,6 +10,10 @@ import { World, dispose } from '../src/world.ts'
 import { validate } from '../src/save.ts'
 import { access, finalStep, stepOf } from '../src/story.ts'
 import { locked } from '../src/system.ts'
+import { stationHull } from '../src/station-hull.ts'
+import { wings } from '../src/station-layout.ts'
+import { merchants, marketBuy, availableStock, stockLimit, shipmentInterval } from '../src/market.ts'
+import { surfaceOres, caveOnly } from '../src/geology.ts'
 import { stores, hall } from '../src/meridian.ts'
 import { elevators, requests, venues, requestInfo, eat, wear, lookPrice } from '../src/promenade.ts'
 import { taskTarget } from '../src/campaign.ts'
@@ -457,4 +461,97 @@ test('Drei Treppen, beide Decks und die kostenlose Kantine der Leviathan sind be
   walk(0, -69)
   assert.equal(e.near().id, 'bridge')
   dispose(e.world.scene)
+})
+
+test('Meridian · Alle Anbauten liegen innerhalb des Flugschutzbereichs', () => {
+  const hull = stationHull()
+  hull.updateMatrixWorld(true)
+  const v = new Vector3()
+  let farthest = 0
+  hull.traverse((mesh) => {
+    if (!mesh.isMesh) return
+    const a = mesh.geometry.attributes.position
+    for (let i = 0; i < a.count; i++)
+      farthest = Math.max(farthest, v.fromBufferAttribute(a, i).applyMatrix4(mesh.matrixWorld).length())
+  })
+  assert.ok(farthest > meridian.radius * 0.86 && farthest < meridian.radius, String(farthest))
+  dispose(hull)
+})
+
+test('Meridian · Vom Basar durch beide Marktgänge bis zu Händlern, Giesserei und Fracht', () => {
+  const e = pilot()
+  placeShip(e.s, meridian)
+  e.interact()
+  const walk = (x, z) => {
+    const from = e.s
+    const steps = Math.ceil(Math.hypot(x - from.x, z - from.z) * 5)
+    for (let j = 1; j <= steps; j++) {
+      const u = from.x + ((x - from.x) * j) / steps,
+        v = from.z + ((z - from.z) * j) / steps
+      assert.ok(!e.world.solid(u, v, 0), [u, v].join(', '))
+    }
+    Object.assign(from, { x, z })
+  }
+  const use = (id, menu) => {
+    assert.equal(e.near()?.id, id)
+    e.ui.menu = -1
+    e.interact()
+    assert.equal(e.ui.menu, menu)
+  }
+  walk(4, hall.entry)
+  walk(4, wings.passage)
+  for (const s of [-1, 1]) {
+    assert.equal(e.world.solid(s * 14.86, 0, 0), true)
+    for (const { id, x, z } of merchants.filter((m) => Math.sign(m.x) === s)) {
+      walk(x, wings.passage)
+      walk(x, z - 2.3)
+      assert.equal(e.canTrade(), true)
+      use(id, 10)
+      walk(x, wings.passage)
+    }
+    walk(s * 41, wings.passage)
+    walk(s * 41, -6)
+    walk(s * 52, -6)
+    walk(s * 52, -1.6)
+    use(s < 0 ? 'foundry' : 'freightDesk', s < 0 ? 21 : 19)
+    walk(s * 52, -6)
+    walk(s * 41, -6)
+    walk(s * 41, wings.passage)
+  }
+  dispose(e.world.scene)
+})
+
+test('Meridian · Begrenztes Lager, Import älterer Spielstände und Nachschub', () => {
+  const s = Object.assign(fresh(), {
+    mode: 'station',
+    step: finalStep,
+    credits: 10000,
+    clock: shipmentInterval - 1,
+  })
+  delete s.marketSales
+  delete s.shipment
+  validate(s)
+  for (const key of [...surfaceOres.flat(), ...[...merchants, ...stores].flatMap((m) => m.items)])
+    assert.ok(availableStock(s, key) > 0, key)
+  assert.ok(!Object.keys(stockLimit).some(caveOnly))
+  assert.equal(marketBuy(s, 'Silizium'), false)
+  for (let i = 0; i < stockLimit.Wolfram; i++) assert.equal(marketBuy(s, 'Wolfram'), true)
+  const loaded = validate(JSON.parse(JSON.stringify(s)))
+  assert.equal(availableStock(loaded, 'Wolfram'), 0)
+  assert.equal(marketBuy(loaded, 'Wolfram'), false)
+  assert.equal(loaded.credits, s.credits)
+  assert.equal(loaded.inv.Wolfram, 3)
+  loaded.clock++
+  assert.equal(availableStock(loaded, 'Wolfram'), 3)
+  assert.equal(marketBuy(loaded, 'Munition'), true)
+  assert.equal(loaded.inv.Munition, s.inv.Munition + 30)
+  assert.equal(availableStock(loaded, 'Munition'), stockLimit.Munition - 1)
+  assert.equal(availableStock(loaded, 'Wolfram'), 3)
+  assert.throws(() => validate({ ...loaded, marketSales: { Wolfram: 4 } }))
+  for (const overrides of [{ credits: 0 }, { inv: { Eisen: 90 } }, { mode: 'land' }, { tour: 1 }]) {
+    const copy = { ...structuredClone(loaded), ...overrides }
+    const before = structuredClone(copy)
+    assert.equal(marketBuy(copy, 'Kupfer'), false)
+    assert.deepEqual(copy, before)
+  }
 })

@@ -1,7 +1,8 @@
+import { stockLimit } from './market.ts'
 import { contracts } from './contracts.ts'
 import { requests, validLook, validPart, partKey } from './promenade.ts'
 import { fresh, type Game } from './state.ts'
-import { access, stepOf, story, type MissionId } from './story.ts'
+import { access, stepOf, story, originalStory, type MissionId } from './story.ts'
 import { buildings, weapons, ships } from './data.ts'
 const db = new Promise<IDBDatabase>((resolve, reject) => {
   const req = indexedDB.open('erebus', 1)
@@ -28,13 +29,21 @@ export async function slot(id: number, s?: Game): Promise<Slot | undefined> {
 }
 // Version 1 stored eleven numeric stages. Keep completed chapters, gear and discoveries.
 export function migrate(s: Game) {
+  if (s.marketSales === undefined) s.marketSales = {}
+  if (s.shipment === undefined) s.shipment = 0
   if (s.contracts === undefined) s.contracts = Array(contracts.length).fill(0)
   if (s.tour === undefined) s.tour = -1
   if (s.upper === undefined) s.upper = false
   if (s.errands === undefined) s.errands = requests.map(() => 0)
   if (s.look === undefined) s.look = [0, 0, 0, 0]
   if (s.collection === undefined) s.collection = []
-  if (s.v === 4) return s
+  if (s.v === 5) return s
+  if (s.v === 4) {
+    if (!Number.isInteger(s.step) || !originalStory[s.step]) throw Error()
+    s.step = stepOf(originalStory[s.step].id)
+    s.v = 5
+    return s
+  }
   if (![1, 2, 3].includes(s.v)) throw Error()
   const original = s.v
   const previous3 =
@@ -102,7 +111,7 @@ export function migrate(s: Game) {
     s.step = stepOf(stages[s.step])
   }
   Object.assign(s, {
-    v: 4,
+    v: 5,
     seen: [],
     decisions: {},
     crafted: [],
@@ -133,7 +142,12 @@ export function validate(s: Game) {
     if (typeof template[k] === 'number' && !Number.isFinite(s[k])) throw Error()
   }
   if (
-    s.v !== 4 ||
+    s.v !== 5 ||
+    !Number.isSafeInteger(s.shipment) ||
+    s.shipment < 0 ||
+    Object.entries(s.marketSales).some(
+      ([k, n]) => !Object.hasOwn(stockLimit, k) || !ok(n, stockLimit[k] + 1),
+    ) ||
     ![s.decisions, s.battle].every((b) => typeof b === 'object' && !Array.isArray(b)) ||
     Object.entries(s.decisions).some(
       ([id, n]) => !story.slice(0, s.step).some((m) => m.id === id && m.options?.[n - 1]) || !ok(n - 1, 3),

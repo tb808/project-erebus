@@ -586,7 +586,7 @@ test('Alte numerische Ziele bleiben trotz längerer Kapitel erhalten', () => {
     const state = validate({ ...fresh(), step, v: 2, waypoint: 'old' })
     assert.equal(story[state.step].id, id)
     assert.equal(state.waypoint, '')
-    assert.equal(state.v, 4)
+    assert.equal(state.v, 5)
     assert.deepEqual(validate(structuredClone(state)), state)
   }
 })
@@ -607,7 +607,7 @@ test('Ausrüstung im Rucksack, Atmosphären und Spielstände der ersten Kampagne
     const old = { ...fresh(), v: 1, step, p: step < 8 ? 4 : 5, mode: 'space' }
     delete old.pact
     const next = validate(old)
-    assert.equal(next.v, 4)
+    assert.equal(next.v, 5)
     if (step < 7) assert.equal(next.p, 0)
     if (step === 10) assert.equal(next.step, finalStep)
     assert.deepEqual(validate(structuredClone(next)), next)

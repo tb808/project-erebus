@@ -570,28 +570,29 @@ export class World {
     const [city, village, , , camp, , , court, avenue] = communities[p]
     if (p === 0) {
       contact('mara', 'Mara · Sanitäterin', 1, 12, 3, 0x3ac6aa)
-      contact('liv', 'Liv · Pilotin', -47, -28, 1, 0xff984a, 'liv')
+      contact('liv', 'Liv · Pilotin', -47, -28, 1, 0xff984a, 'liv', 'voss_6')
       contact('livHome', 'Liv · Pilotin', 6, 15, 1, 0xff984a, undefined, 'carry')
       contact('toma', 'Toma · Mechaniker', 34, 0, 2, 0xffbc43)
       contact('elio', 'Elio · Segelbauer', avenue.x, avenue.z + 30, 2, avenue.culture.trim)
       contact('juna', 'Juna · Talwacht', city.x, city.z + 30, 5, 0x58b2ff)
-      contact('enno', 'Enno · Kurier', camp.x, camp.z + 5, 0, 0xffc16a, 'enno')
+      contact('enno', 'Enno · Kurier', camp.x, camp.z + 5, 0, 0xffc16a, 'manifest')
       contact('ennoHome', 'Enno · Kurier', city.x, city.z + 24, 0, 0xffc16a, undefined, 'watch')
     }
     if (p === 1) {
       contact('hadi', 'Hadi · Schichtleiter', camp.x, camp.z + 5, 0, 0xfd9941, 'miners', 'sefa')
       contact('salia', 'Salia · Salzgilde', court.x, court.z + 30, 5, court.culture.trim)
-      contact('sefa', 'Sefa · Bergfrau', -4, -65, 2, 0x41dfdc, 'sefa')
-      contact('sarun', 'Sefa · Sarun', city.x, city.z + 30, 2, 0x41dfdc, undefined, 'sefa')
+      contact('sefa', 'Sefa · Bergfrau', -4, -65, 2, 0x41dfdc, 'cage')
+      contact('sarun', 'Sefa · Sarun', city.x, city.z + 30, 2, 0x41dfdc, undefined, 'minersHome')
     }
     if (p === 2) contact('nima', 'Nima · Heilerin', city.x, city.z + 30, 3, 0xffae54)
     if (p === 2) contact('yli', 'Yli · Sporenzüchterin', court.x, court.z + 30, 1, court.culture.trim)
-    if (p === 3) contact('edda', 'Edda · Funkerin', village.x, village.z + 16, 5, 0xff993f)
+    if (p === 3) contact('edda', 'Edda · Funkerin', village.x, village.z + 16, 5, 0xff993f, 'heater')
+    if (p === 3) contact('eddaPost', 'Edda · Boreas', -6, -68, 5, 0xff993f, undefined, 'runner')
     if (p === 3) contact('yrsa', 'Yrsa · Polarfunk', court.x, court.z + 30, 2, court.culture.trim)
     if (p === 4) {
       contact('vika', 'Vika · Schichtleiterin', camp.x, camp.z + 5, 2, 0xffab62, 'shift')
       contact('kord', 'Kord · Erzgiesser', avenue.x, avenue.z + 30, 2, avenue.culture.trim)
-      contact('relay', 'Vika · Schichtleiterin', city.x, city.z + 30, 2, 0xffab62, undefined, 'shift')
+      contact('relay', 'Vika · Schichtleiterin', 99, 21, 2, 0xffab62, undefined, 'staking')
     }
     if (p === 5) {
       contact('liael', 'Liael · Archivarin', avenue.x, avenue.z + 30, 5, avenue.culture.trim)
@@ -1141,6 +1142,13 @@ export class World {
       if (q.kind === 'contact') {
         const { until, after } = q.mesh.userData
         q.mesh.visible = (!until || !completed(s, until)) && (!after || completed(s, after))
+        if (q.id === 'nima') {
+          const z = completed(s, 'table') ? -35 : -60
+          const move = Math.min(1, (dt * 2) / Math.max(0.01, Math.abs(q.pos.z - z)))
+          q.pos.z += (z - q.pos.z) * (dt === 0 ? 1 : move)
+          q.pos.y = this.ground(q.pos.x, q.pos.z)
+        }
+        if (q.id === 'sarun' && completed(s, 'freight')) q.mesh.visible = false
         if (q.mesh.visible && q.pos.distanceToSquared(cam) < 60 ** 2) {
           q.mesh.rotation.y = Math.atan2(cam.x - q.pos.x, cam.z - q.pos.z)
           workerPose(q.mesh, t, q.index, false, true, false)

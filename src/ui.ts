@@ -2,6 +2,7 @@ import { localContracts, paid, returning, instruction, phase } from './contracts
 import { salePrice } from './economy.ts'
 import { relief, forces } from './operations.ts'
 import { worlds, buildings, ships, prices, factions, recipes, research, type Stock } from './data.ts'
+import { recap, history } from './chronicle.ts'
 import { story, chapters, endings, jobs, completed, finalStep, stationId } from './story.ts'
 import { destinationName, environment, taskTitle } from './campaign.ts'
 import {
@@ -25,6 +26,16 @@ import { slot, validate, type Slot } from './save.ts'
 import type { Engine } from './engine.ts'
 import { KitMenu } from './kit-menu.ts'
 import { StarMenu } from './star-menu.ts'
+import {
+  tradeDiscount,
+  batchSize,
+  unitPrice,
+  availableStock,
+  shipmentInterval,
+  marketBuy,
+  merchants,
+} from './market.ts'
+import { wings, wingAt } from './station-layout.ts'
 import { hall, stores } from './meridian.ts'
 import { PromenadeMenu } from './promenade-menu.ts'
 import { promenade, requests, requestInfo } from './promenade.ts'
@@ -245,7 +256,9 @@ export class Interface {
       near = e.near(),
       trade = e.canTrade()
     const onboard = s.mode === 'cabin' && near?.kind === 'facility'
+    const foundry = s.mode === 'station' && near?.id === 'foundry'
     const online = (id: number) =>
+      (foundry && id === 3) ||
       (s.p === 0 &&
         s.mode === 'land' &&
         (net.online(id) || (near?.id === 'backup' && s.base.some((b) => b.id === id)))) ||
@@ -254,8 +267,7 @@ export class Interface {
     let html = '',
       nav = '',
       back = true
-    const gain = (k: string, n: number) =>
-      weight(inv) + n * (['Munition', 'Zellen'].includes(k) ? 0.02 : 0.5) <= limit(s)
+    const gain = (k: string, n: number) => weight(inv) + weight({ [k]: n }) <= limit(s)
     if (
       near &&
       ((i === 26 && near.kind === 'diner' && (s.upper || near.id === 'galley')) ||
@@ -305,9 +317,11 @@ export class Interface {
     if (i === 21) {
       html =
         '<p>' +
-        (onboard && near.id === 'shop'
-          ? 'Bordwerkstatt aktiv · Die Materialien kommen aus deinem Rucksack.'
-          : 'Basisrezepte stehen immer zur Verfügung. Komplexe Teile entstehen an der Bordwerkstatt oder in der aktiven Werkstatt auf Aether.') +
+        (foundry
+          ? 'Giesserei Meridian · Die Werkstatt ist frei nutzbar. Du verwendest Material aus dem Rucksack.'
+          : onboard && near.id === 'shop'
+            ? 'Bordwerkstatt aktiv · Die Materialien kommen aus deinem Rucksack.'
+            : 'Basisrezepte stehen immer zur Verfügung. Komplexe Teile entstehen in der Giesserei auf Meridian, an der Bordwerkstatt oder in der aktiven Werkstatt auf Aether.') +
         '</p>'
       recipes.forEach(([name, n, c, id]) => {
         html += row(
@@ -342,6 +356,7 @@ export class Interface {
         <p>${mission.chain} · ${chapterSteps.indexOf(mission) + 1} / ${chapterSteps.length}</p>
         <h3>${mission.title}</h3><p>${mission.detail}</p>
         ${s.step < finalStep ? '<small>' + mission.credits + ' CR · 150 XP</small>' : '<p>' + (endings[s.ending]?.[1] ?? '') + '</p>'}
+        ${recap(s)}
         ${last?.gift ? '<b>Erhalten · ' + price(last.gift) + '</b>' : ''}
         ${
           prep
@@ -505,18 +520,10 @@ export class Interface {
           .join('') +
         '</div></section>' +
         (s.step
-          ? '<details class="journal-archive"><summary>Abgeschlossene Ziele · ' +
+          ? '<details class="journal-archive"><summary>Gespräche und abgeschlossene Ziele · ' +
             s.step +
             '</summary>' +
-            story
-              .slice(0, s.step)
-              .map((a) =>
-                row(
-                  '<details><summary>' + a.title + '</summary><p>' + a.detail + '</p></details>',
-                  '<b>✓</b>',
-                ),
-              )
-              .join('') +
+            history(s) +
             '</details>'
           : '') +
         '</div>'
@@ -538,7 +545,7 @@ export class Interface {
       if (multi) targets.sort((a, b) => a.pos.y - b.pos.y || a.pos.z - b.pos.z)
       const plans = (multi ? [0, upperFloor] : [0])
         .map((y) => {
-          const active = !multi || deckLevelAt(s.y)===y
+          const active = !multi || deckLevelAt(s.y) === y
           return `<div>${multi ? '<h4>0' + (y ? 2 : 1) + ' · ' + (y ? 'Wohnen' : 'Technik') + '</h4>' : ''}
         <div class="floor-plan">
           ${walls
@@ -575,10 +582,38 @@ export class Interface {
         s.upper
           ? `left:${50 + (100 * x) / promenade.width}%;top:${50 + (100 * z) / promenade.depth}%`
           : `left:${z < gallery.annex ? (100 * (x + galleryWidth(z) / 2)) / (galleryWidth(z) / 2 + gallery.east) : 50 + (100 * x) / (z < hall.north ? galleryWidth(z) : hall.width)}%;top:${z < gallery.annex ? (8 * (z - gallery.north)) / (gallery.annex - gallery.north) : z < gallery.split ? 8 + (17 * (z - gallery.annex)) / (gallery.split - gallery.annex) : 25 + (75 * (z - gallery.split)) / (hall.south - gallery.split)}%`
-      const points = e.world.points.filter((q) =>
-        ['shop', 'launch', 'display', 'broker', 'deckLift', 'host', 'diner', 'atelier', 'errand'].includes(
-          q.kind,
-        ),
+      const inWing = !s.upper && wingAt(s.x, s.z) !== 0
+      const wingPlan = (side: number) => {
+        const west = side < 0
+        const inside = inWing && Math.sign(s.x) === side
+        const pos = (x: number, z: number) =>
+          `left:${(100 * (x - (west ? -wings.edge : hall.width / 2))) / (wings.edge - hall.width / 2)}%;top:${(100 * (z - wings.north)) / (wings.south - wings.north)}%`
+        const pin = (id: string, name: string, sub: string) =>
+          b(
+            name + '<small>' + sub + '</small>',
+            () => {
+              s.waypoint = id
+              this.close()
+            },
+            false,
+            s.waypoint === id ? 'primary' : '',
+          )
+        return `<section class="wing-plan ${west ? 'west' : 'east'}">
+        <h4>${west ? '← West · Industrie' : 'Ost · Versorgung →'}${inside ? '　/　Hier' : ''}</h4>
+        <div class="wing-stands">${merchants
+          .filter((m) => Math.sign(m.x) === side)
+          .sort((a, b) => a.x - b.x)
+          .map((m) => pin(m.id, m.name, m.items.join(' · ')))
+          .join('')}</div>
+        ${west ? pin('foundry', 'Giesserei', 'Werkstatt frei nutzbar') : pin('freightDesk', 'Frachtterminal', 'Schiff be- und entladen')}
+        ${inside ? `<i style="${pos(s.x, s.z)};transform:translate(-50%,-50%) rotate(${-s.yaw}rad)">▲</i>` : ''}</section>`
+      }
+      const points = e.world.points.filter(
+        (q) =>
+          !(q.kind === 'shop' && q.index >= stores.length) &&
+          ['shop', 'launch', 'display', 'broker', 'deckLift', 'host', 'diner', 'atelier', 'errand'].includes(
+            q.kind,
+          ),
       )
       html = `<section class="station-plan"><div class="deck ${s.upper ? 'promenade' : 'basar'}">
         <span class="atrium">◉</span>
@@ -600,7 +635,7 @@ export class Interface {
               )}</div>`,
           )
           .join('')}
-        <i style="${coords(s.x, s.z)};transform:translate(-50%,-50%) rotate(${-s.yaw}rad)">▲</i>
+        ${inWing ? '' : `<i style="${coords(s.x, s.z)};transform:translate(-50%,-50%) rotate(${-s.yaw}rad)">▲</i>`}
       </div><div><small>Meridian / Deck 0${s.upper ? 2 : 1}</small><h3>Stationsplan</h3>
       <p>Wähle ein Ziel für die Wegmarkierung. Das Dreieck zeigt deine Position und Blickrichtung.</p>
       ${
@@ -609,12 +644,9 @@ export class Interface {
       <p>◆ Sprich mit Ika, Noor, Sora und Remy. Mit J verfolgst du deine Aufträge.</p>
       <p>Die drei Restaurants füllen deine Gesundheit auf. Im Nova Atelier kannst du deine Ausrüstung anprobieren und lackieren.</p>
       <p>Beide Aufzüge führen zum Basar auf Deck 01.</p>`
-          : `<h3>Deck 02 · Promenade</h3>
-      <p>Fahre mit E im Lift Süd oder Nord zu Aufträgen, Restaurants, Orbit Döner und dem Nova Atelier.</p>
-      <h3>Hangar 02 · Schiffshandel</h3>
-      <p>Folge den goldenen Pfeilen nach Norden. Hinter den ersten vier Schiffen liegen die Grossschiffe auf den Plätzen 05 bis 09. Die Leviathan IX steht ganz im Norden in der hohen Halle. Mit E öffnest du das Terminal oder steigst an der Heckrampe ein.</p>
-      <p>Im Freihandel findest du Waren aus allen sechs Welten. Die Werft bietet Reparaturen und Upgrades an.</p>
-      <p>Geh zum Schiff in Hangar 01 und drücke E, um abzudocken.</p>`
+          : `<p>Beide Markthallen erreichst du am Nordende des Basars, direkt vor Hangar 02.</p>
+          ${wingPlan(-1)}${wingPlan(1)}
+          <p>Die Lifte führen zu Restaurants, Atelier und Aufträgen auf Deck 02. Im Norden liegt der Schiffshandel, im Süden der Abflug.</p>`
       }
       ${
         s.waypoint
@@ -845,7 +877,7 @@ export class Interface {
         this.open(4)
         return
       }
-      const discount = Math.min(0.25, (s.rep[5] + s.rep[0]) / 300)
+      const discount = tradeDiscount(s)
       html =
         '<div class="flex">' +
         b('Modifikationen', () => {
@@ -856,9 +888,18 @@ export class Interface {
         '<small>Rufrabatt ' +
         Math.round(discount * 100) +
         ' %</small></div>'
-      const store = s.mode === 'station' && near ? stores[near.index] : undefined
+      const store =
+        s.mode === 'station' && near
+          ? (stores[near.index] ?? merchants[near.index - stores.length])
+          : undefined
       if (store) {
         html = '<h3>' + store.name + '</h3><small>Rufrabatt ' + Math.round(discount * 100) + ' %</small>'
+        if (store.items.length || store.id === 'exchange') {
+          const left = Math.ceil(shipmentInterval - (s.clock % shipmentInterval))
+          const keeper = merchants.find((v) => v.id === store.id)?.keeper
+          html += `<div class="shipment"><strong>${keeper ? 'Handel mit ' + keeper : 'Stationslager'}</strong><span>Nachschub in ${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}</span></div>
+          <p>Alle Händler teilen sich die Lieferung. Nachschub kommt alle zehn Spielminuten.</p>`
+        }
         if (store.id === 'clinic')
           html += row(
             'Behandlung · Gesundheit auffüllen',
@@ -883,24 +924,37 @@ export class Interface {
       const goods =
         !store || store.id === 'exchange'
           ? [...Object.keys(prices), ...ores, ...Object.keys(inv)]
-          : store.id === 'minerals'
-            ? [...store.items, ...ores]
-            : store.items
+          : store.items
       for (const k of new Set(goods)) {
-        let n = k === 'Munition' || k === 'Zellen' ? 30 : 1,
-          cr = (prices[k] || 110) * n,
-          sale = salePrice(cr)
+        const n = batchSize(k),
+          cr = (store ? unitPrice(k) : prices[k] || 110) * n,
+          sale = salePrice(cr),
+          cost = Math.ceil(cr * (1 - discount))
+        const remaining = store ? availableStock(s, k) : 0
+        const offered = !!(prices[k] || ores.includes(k) || store?.items.includes(k))
+        const status =
+          store && offered
+            ? remaining
+              ? ' · Vorrat ' + remaining + (n > 1 ? ' Pakete' : '')
+              : ' · Ausverkauft'
+            : ''
         html += row(
-          k + ' × ' + n + ' <small>Im Besitz ' + count(inv, k) + '</small>',
-          (prices[k] || ores.includes(k)
-            ? buy(
-                Math.ceil(cr * (1 - discount)),
+          k + ' × ' + n + ' <small>Im Besitz ' + count(inv, k) + status + '</small>',
+          (offered
+            ? b(
+                store && !remaining ? 'Ausverkauft' : 'Kauf ' + cost,
                 () => {
-                  add(inv, k, n)
+                  if (store) {
+                    if (!marketBuy(s, k)) return
+                    this.save()
+                  } else {
+                    s.credits -= cost
+                    add(inv, k, n)
+                  }
                   e.checkObjective()
+                  update()
                 },
-                'Kauf ' + Math.ceil(cr * (1 - discount)),
-                !gain(k, n),
+                !gain(k, n) || s.credits < cost || (!!store && !remaining),
               )
             : '') +
             b(

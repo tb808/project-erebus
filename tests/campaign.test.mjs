@@ -16,10 +16,12 @@ import { PerspectiveCamera, Vector3 } from 'three'
 import { fresh, settings, advance, add } from '../src/state.ts'
 import { Engine } from '../src/engine.ts'
 import { World, dispose } from '../src/world.ts'
-import { story, stepOf, access, finalStep } from '../src/story.ts'
+import { scriptFor } from '../src/dialogue.ts'
+import { Instrument } from '../src/instruments.ts'
+import { story, originalStory, stepOf, access, finalStep } from '../src/story.ts'
 import { validate } from '../src/save.ts'
 import { follow, forces, escortReady } from '../src/operations.ts'
-import { Cinema, pendingFilm } from '../src/cinema.ts'
+import { Cinema, pendingFilm, filmIds, transcript } from '../src/cinema.ts'
 import { taskTarget } from '../src/campaign.ts'
 import { placeShip, planets } from '../src/system.ts'
 
@@ -39,7 +41,17 @@ function engine(s, world) {
 function respond(e, n) {
   for (let i = 0; i < 30 && e.encounter; i++) {
     const a = e.encounter.assembly
-    if (a) {
+    const dial = e.encounter.instrument
+    if (dial) {
+      if (dial.kind === 'N') {
+        for (let j = 0; j < 5; j++) if (dial.goal & (1 << j)) e.encounter.key('Digit' + (j + 1))
+      } else {
+        for (let j = 0; j < dial.goal % 6; j++) e.encounter.key('KeyD')
+        for (let j = 0; j < Math.floor(dial.goal / 6); j++) e.encounter.key('KeyW')
+      }
+      assert.ok(dial.aligned)
+      e.encounter.key('Space')
+    } else if (a) {
       a.move(a.target.x - a.x, a.target.y - a.y)
       while (a.turn !== a.target.turn) e.encounter.key('KeyR')
       e.updateAssembly(1, new Set(['KeyE']))
@@ -73,13 +85,26 @@ test('Durchlauf aller Ziele mit echten Kontakten, Montagen, Bedingungen und Spei
     if (id) {
       const c = new Cinema(w, id)
       films.push(id)
-      c.tick(0, e.cam, e.sound, {})
-      if (id === 'mara') c.skip = true
-      else {
-        c.tick(6.2, e.cam, e.sound, {})
-        c.tick(6.2, e.cam, e.sound, {})
+      for (const [, , , , , , actor] of c.shots)
+        if (actor) {
+          const model = w.points.find((q) => q.id === actor)?.mesh ?? w.scene.getObjectByName(actor)
+          assert.ok(model?.visible, id + ' needs ' + actor)
+        }
+      for (let shot = 0; shot < c.shots.length; shot++) {
+        if (shot) c.key('Enter')
+        assert.equal(c.tick(0.35, e.cam, e.sound, {}), false)
+        assert.equal(c.index, shot)
+        assert.ok(e.cam.position.toArray().every(Number.isFinite))
       }
-      assert.ok(c.tick(19, e.cam, e.sound, {}))
+      c.key('KeyP')
+      const frozen = c.time
+      c.tick(1, e.cam, e.sound, {})
+      assert.equal(c.time, frozen)
+      c.key('ArrowLeft')
+      c.tick(0, e.cam, e.sound, {})
+      assert.equal(c.index, c.shots.length - 2)
+      if (id === 'mara') c.key('Space')
+      assert.ok(c.tick(id === 'mara' ? 0 : 18, e.cam, e.sound, {}))
       assert.equal(pendingFilm(s), '')
       assert.equal(index, s.step)
     }
@@ -101,6 +126,11 @@ test('Durchlauf aller Ziele mit echten Kontakten, Montagen, Bedingungen und Spei
       e.interact()
       respond(e, 1)
       assert.equal(s.decisions.pit, 1)
+      assert.equal(w.theatre.retiring.length, 5)
+      const ira = w.theatre.retiring[0]
+      w.theatre.tick(0.1, () => {})
+      assert.ok(ira.pos.x < m.parley[0])
+      assert.ok(w.theatre.retiring.every((q) => q.mesh.visible))
     } else if (m.defeat) {
       for (const id of m.defeat) {
         const enemy = w.enemies.find((q) => q.id === id)
@@ -167,7 +197,9 @@ test('Durchlauf aller Ziele mit echten Kontakten, Montagen, Bedingungen und Spei
     assert.deepEqual(validate(JSON.parse(JSON.stringify(s))), s, m.id)
   }
   assert.deepEqual(errors, [])
-  assert.equal(films.length, 10)
+  assert.equal(films.length, 30)
+  assert.deepEqual(new Set(films), new Set(filmIds))
+  assert.equal(finalStep, 480)
   assert.equal(s.ending, 0)
   assert.equal(s.step, finalStep)
   assert.equal(advance(s), 0)
@@ -530,4 +562,93 @@ test('Alle Schlussentscheidungen bleiben nach der Rückkehr einmalig', () => {
     e.finish(j)
     assert.deepEqual(s, saved)
   }
+})
+
+test('Version 4 bleibt bei jedem bisherigen Auftrag und zahlt keine Prämien doppelt', () => {
+  for (const [step, m] of originalStory.entries()) {
+    const old = {
+      ...fresh(),
+      v: 4,
+      step,
+      mode: 'land',
+      credits: 1234,
+      seen: step ? ['mara'] : [],
+      dead: ['guard0'],
+      decisions: step > originalStory.findIndex((m) => m.id === 'liv') ? { liv: 2 } : {},
+    }
+    const next = validate(structuredClone(old))
+    assert.equal(story[next.step].id, m.id)
+    assert.deepEqual(next, { ...old, v: 5, step: stepOf(m.id) })
+    assert.deepEqual(validate(structuredClone(next)), next)
+  }
+  assert.throws(() => validate({ ...fresh(), v: 4, step: originalStory.length }))
+})
+
+test('Neue Entscheidungen haben eine spätere Antwort und beide Dialogvarianten sind lesbar', () => {
+  const s = fresh()
+  const choices = story.filter((m) => m.field && m.options && !m.answer)
+  assert.equal(choices.length, 29)
+  const read = (m) => [
+    ...scriptFor(s, 'Bordlog', m).lines,
+    ...(filmIds.includes(m.id) ? transcript(s, m.id) : []),
+  ]
+  for (const m of choices) {
+    const changed = story.slice(stepOf(m.id) + 1).some((next) => {
+      s.decisions[m.id] = 1
+      const first = read(next)
+      s.decisions[m.id] = 2
+      return JSON.stringify(first) !== JSON.stringify(read(next))
+    })
+    assert.ok(changed, m.id)
+  }
+  for (const option of [1, 2]) {
+    for (const m of choices) s.decisions[m.id] = option
+    for (const m of story)
+      for (const l of read(m)) {
+        assert.ok(l.speaker && l.text && !/[~§>]/.test(l.text), m.id + JSON.stringify(l))
+      }
+  }
+})
+
+test('Alle Funk- und Leitungsrätsel starten ungelöst und bleiben lösbar', () => {
+  for (const m of story) {
+    const script = scriptFor(fresh(), 'Bordlog', m)
+    if (!script.instrument) continue
+    const dial = new Instrument(script.instrument, script.seed)
+    assert.ok(!dial.aligned, m.id)
+    if (dial.kind === 'N') {
+      for (const n of [3, 2, 1, 5, 2, 4]) dial.key('Digit' + n)
+      for (let i = 0; !dial.aligned && i < 5; i++) dial.key('Digit' + (32 - Math.clz32(dial.remaining)))
+    } else {
+      for (let i = 0; i < dial.goal % 6; i++) dial.key('KeyD')
+      for (let i = 0; i < Math.floor(dial.goal / 6); i++) dial.key('KeyW')
+    }
+    assert.ok(dial.key('Space'), m.id)
+  }
+})
+
+test('Liv kommt zu Fuss an und der Stoffwal erscheint erst nach der Übergabe', () => {
+  const s = fresh(),
+    w = new World(s, { ...settings, density: 15 }),
+    camera = new Vector3()
+  const pilot = (id) => w.points.find((q) => q.id === id)
+  const toy = w.scene.getObjectByName('Stoffwal')
+  w.update(camera, 0)
+  assert.ok(!toy.visible && !pilot('liv').mesh.visible)
+  s.step = stepOf('carry')
+  w.update(camera, 0)
+  const home = pilot('livHome')
+  assert.ok(!home.mesh.visible && !pilot('liv').mesh.visible)
+  const handoff = new Vector3(-2, w.ground(-2, 14), 14)
+  w.theatre.crew[0].pos.copy(handoff)
+  advance(s)
+  w.update(camera, 0)
+  assert.ok(home.mesh.visible && home.pos.equals(handoff))
+  w.theatre.tick(0.2, () => {})
+  assert.ok(home.pos.x > handoff.x && home.pos.distanceTo(handoff) < 1)
+  assert.ok(!toy.visible)
+  s.step = stepOf('carry_4')
+  w.update(camera, 0)
+  assert.ok(toy.visible && home.mesh.visible)
+  dispose(w.scene)
 })

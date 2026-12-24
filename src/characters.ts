@@ -39,15 +39,16 @@ export function pose(root: T.Object3D, time: number, stride: number) {
 }
 export function person(p: number, variant = 0, armed = false, uniform?: number, local?: Culture) {
   const { wall, roof, trim } = local ?? cultures[p]
-  const cloth = armed && uniform===undefined
-    ? 0x572931
-    : local
-      ? variant % 2
-        ? wall
-        : roof
-      : (uniform ?? [roof, wall, 0x374759, roof][variant % 4])
-  const plate = armed ? (uniform??0x312f35) : variant % 2 ? roof : wall
-  const light = armed ? (uniform??red) : (uniform ?? trim)
+  const cloth =
+    armed && uniform === undefined
+      ? 0x572931
+      : local
+        ? variant % 2
+          ? wall
+          : roof
+        : (uniform ?? [roof, wall, 0x374759, roof][variant % 4])
+  const plate = armed ? (uniform ?? 0x312f35) : variant % 2 ? roof : wall
+  const light = armed ? (uniform ?? red) : (uniform ?? trim)
   const skin =
     p === 0
       ? [0xbf7952, 0x8d5239, 0xe2ae88, 0xab6747][variant % 4]
@@ -181,6 +182,7 @@ export function person(p: number, variant = 0, armed = false, uniform?: number, 
           -s * 0.15,
         )
   }
+  root.userData.unmasked = (p === 0 && !armed) || p === 2
   joint(root, head, 'head', 0, 1.765, 0, 0)
   for (const s of [-1, 1]) {
     const l = new Parts(),

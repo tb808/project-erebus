@@ -1,3 +1,4 @@
+import { stationHull } from './station-hull.ts'
 import * as T from 'three'
 import { Parts, black, dark, gray, white, blue, nameplate } from './models.ts'
 import { person, pose } from './characters.ts'
@@ -168,6 +169,7 @@ function tree(m: Parts, x: number, z: number, size: number) {
 }
 
 export function upperDeck(world: World) {
+  world.scene.add(stationHull('promenade'))
   const m = new Parts(),
     { scene } = world
   const { width, depth } = promenade

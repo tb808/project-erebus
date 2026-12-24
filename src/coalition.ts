@@ -70,15 +70,15 @@ export const coalition = [
     {
       at: [6, -68, 'Förderkorb'],
       fit: 'valve',
-      speech: 'Drei Bergleute steigen aus. Die Miliz hat Schichtleiter Hadi abgeführt.',
+      speech: 'Sefa · Alle drei sind draussen. Die Miliz hat Hadi abgeführt. Geh vor bis zur Schleuse, ich sichere den Rückweg.',
     },
   ),
   dust(
     'minersHome',
     'Bringe die Schicht nach Qas Alur',
-    'Bleib mit den drei Bergleuten zusammen und begleite sie bis zur Luftschleuse.',
+    'Bleib mit Sefa und den drei Bergleuten zusammen und begleite sie bis zur Luftschleuse.',
     {
-      escort: [6, -68, 'Bergungstrupp', 3],
+      escort: [6, -68, 'Bergungstrupp', 4],
       at: [116, -80, 'Sammelschleuse'],
       speech:
         'Sefa · Jetzt höre ich dir zu. Hadi sitzt in der Kralle. Unter falschem Namen kommst du an die Wachpläne.',
